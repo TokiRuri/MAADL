@@ -2194,11 +2194,11 @@ class KabbalahTrial(CustomAction):
         self._back_to_room(context, ctrl)
 
     def _back_to_room(self, context, ctrl):
-        """左上返回回房间并确认"""
-        for _ in range(3):
+        """左上返回回房间并确认（11-29 加固：点击被吞时加长按压多轮重试）"""
+        for _ in range(5):
             if self._in_room(context, ctrl):
                 return True
-            _click_hold(ctrl, 55, 35, 400, 2.5)
+            _click_hold(ctrl, 55, 35, 600, 2.5)
         return self._in_room(context, ctrl)
 
     # ---- 符石挑战 ----
@@ -2277,6 +2277,8 @@ class KabbalahTrial(CustomAction):
         """战斗轮点技能直至胜利/失败。True=胜利 False=失败 None=致命"""
         rounds = 0
         intro_stuck = 0   # 连续停留在介绍页的轮数（战斗未开始检测）
+        room_stuck = 0    # 连续停留在房间的轮数（11-29 实测：单人开战，
+                          # 点「战斗开始」后因队伍人数不足直接弹回房间）
         while rounds < 100:
             rounds += 1
             img = _shot(ctrl)
@@ -2296,6 +2298,17 @@ class KabbalahTrial(CustomAction):
             if t is not None and t.hit:
                 _log("已回到符石挑战列表（战斗失败）")
                 return False
+
+            # 房间停留检测：符石挑战为多人副本，单人（自动匹配关）无法开战，
+            # 点战斗开始后弹回房间——连续 3 轮在房间即判定，不再空点技能
+            m = _hit(context, img, "夏拉姆_菜单按钮")
+            if m is not None and m.hit:
+                room_stuck += 1
+                if room_stuck >= 3:
+                    _log("开战后弹回房间（单人无法开战，符石挑战需组队/自动匹配），判定失败")
+                    return False
+            else:
+                room_stuck = 0
 
             # 介绍页停留检测：一直停在介绍页=战斗没开始（缺门票/网络），快速判负
             tip = _hit(context, img, "夏拉姆_介绍页提示")
@@ -2340,15 +2353,38 @@ class KabbalahTrial(CustomAction):
                     break
                 time.sleep(1.0)
         _log(f"夏拉姆任务领取 {claimed} 个" if claimed else "夏拉姆任务暂无可领取")
-        _click_hold(ctrl, 1160, 90, 400, 2.0)   # 关闭任务界面
-        self._back_to_room(context, ctrl)
+        # 菜单项 y 坐标可能漂移误入其它子页（11-29 实测误入聚灵卡死）：
+        # 回房间前无脑返回一次，_back_to_room 会兜底重试
+        _click_hold(ctrl, 1160, 90, 600, 2.0)   # 关闭任务界面
+        if not self._back_to_room(context, ctrl):
+            _log("任务界面未能返回房间，尝试再返回")
+            _click_hold(ctrl, 55, 35, 600, 2.5)
+            self._back_to_room(context, ctrl)
 
     # ---- 钥石兑换（聚灵开启） ----
 
     def _do_exchange(self, context, ctrl):
+        """聚灵（钥石兑换）。2026-11-29 实测流程修正：
+        ①进页先领中央宝箱（不领就开启会提示"宝箱未领取，此次抽奖不会累计进度"）
+        ②开启确认 (900,518)
+        ③开启后进入「宝石·详情」页，需左上返回
+        """
         if not self._menu_item(context, ctrl, 315, wait=3.0):   # 钥石兑换
             return
+        time.sleep(1.5)
+
+        # 先领中央宝箱（有获得物品弹窗就关）
+        _click_hold(ctrl, 475, 375, 600, 3.0)
+        img = _shot(ctrl)
+        if img is not None:
+            g = _hit(context, img, "世界之眼_获得物品关闭")
+            if g is not None and g.hit:
+                _log("已领取聚灵宝箱")
+                _click(ctrl, 640, 550, 2.5)
+            else:
+                _log("宝箱未就绪/已领过")
         time.sleep(1.0)
+
         done = 0
         for _ in range(4):
             img = _shot(ctrl)
@@ -2364,17 +2400,26 @@ class KabbalahTrial(CustomAction):
             if conf is None or not conf.hit:
                 _log("聚灵无可用次数，结束兑换")
                 break
-            _click_hold(ctrl, 890, 513, 600, 3.0)   # 确认
+            _click_hold(ctrl, 900, 518, 600, 5.0)   # 确认（11-29 实测）
             done += 1
-            for _ in range(3):
+            # 开启后可能直接跳「宝石·详情」页 → 左上返回；或获得物品弹窗
+            for _ in range(4):
                 img = _shot(ctrl)
+                if img is None:
+                    time.sleep(1.5)
+                    continue
+                gem = _hit(context, img, "夏拉姆_宝石详情")
+                if gem is not None and gem.hit:
+                    _log("开出宝石，返回聚灵")
+                    _click_hold(ctrl, 55, 35, 600, 3.0)
+                    break
                 g = _hit(context, img, "世界之眼_获得物品关闭")
                 if g is not None and g.hit:
-                    _click(ctrl, 55, 35, 2.0)
+                    _click(ctrl, 640, 550, 2.5)
                     break
-                time.sleep(1.0)
+                time.sleep(1.5)
         _log(f"钥石兑换开启 {done} 次" if done else "钥石兑换无次数")
-        _click_hold(ctrl, 30, 30, 400, 2.0)   # 聚灵左上返回
+        _click_hold(ctrl, 55, 35, 600, 2.5)   # 聚灵左上返回
         self._back_to_room(context, ctrl)
 
     # ---- 退出夏拉姆之门 ----
