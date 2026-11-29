@@ -11,6 +11,7 @@ import json
 import os
 import random
 import re
+import subprocess
 import time
 
 from maa.agent.agent_server import AgentServer
@@ -23,6 +24,10 @@ _PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _CONFIG_PATH = os.path.join(_PROJECT_DIR, "config", "park_config.json")
 _ARENA_CONFIG_PATH = os.path.join(_PROJECT_DIR, "config", "arena_config.json")
 _DAILY_CONFIG_PATH = os.path.join(_PROJECT_DIR, "config", "daily_config.json")
+
+# adb 直连通道（个别按钮 MaaFW 注入无效时用，如夏拉姆「战斗开始」）
+_ADB_PATH = r"D:\leidian\LDPlayer9\adb.exe"
+_ADB_SERIAL = "127.0.0.1:5559"
 
 DEFAULT_CONFIG = {
     "normal_slot": 1,  # 每层（非10整数层）奖励：选第几个槽位（1~5）
@@ -181,6 +186,18 @@ def _click_hold(ctrl, x, y, hold_ms=600, delay=1.0):
 
 def _click(ctrl, x, y, delay=1.0):
     ctrl.post_click(int(x), int(y)).wait()
+    time.sleep(delay)
+
+
+def _adb_tap(x, y, delay=3.0):
+    """adb input tap 直连通道（11-29：夏拉姆房间内 MaaFW/swipe 长按大量被吞，
+    adb tap 在「战斗开始」按钮上实测有效——菜单项/购买/退出确认均改用此通道）"""
+    try:
+        subprocess.run([_ADB_PATH, "-s", _ADB_SERIAL, "shell", "input", "tap",
+                        str(int(x)), str(int(y))],
+                       capture_output=True, timeout=10)
+    except Exception as e:
+        _log(f"adb tap 异常: {e}")
     time.sleep(delay)
 
 
@@ -985,15 +1002,18 @@ def _ensure_main_screen(context, ctrl):
         if main_ui is not None and main_ui.hit:
             return True
 
-        # 3.7.4 房间系统（夏拉姆之门）恢复：右上角退出图标命中 → 走退出流程
+        # 3.7.4 房间系统（夏拉姆之门）恢复：右上角退出图标 → 确认弹窗长按确认
+        # （pipeline Click 在 3.7.4 被吞——11-29 实测确认弹窗总点不掉，改 agent 长按）
         room_exit = _hit(context, img, "夏拉姆之门_退出图标")
         if room_exit is not None and room_exit.hit:
             _log("检测到夏拉姆之门房间，走退出流程")
-            try:
-                context.run_action("夏拉姆之门_退出流程")
-                time.sleep(2)
-            except Exception as e:
-                _log(f"房间退出异常: {e}")
+            _adb_tap(1230, 112, 3.0)   # 退出图标（adb tap）
+            img2 = _shot(ctrl)
+            c = _hit(context, img2, "夏拉姆之门_退出确认") if img2 is not None else None
+            if c is not None and c.hit:
+                _adb_tap(900, 518, 3.0)   # 确认（11-29 实测坐标）
+                _adb_tap(900, 518, 2.0)   # 双保险
+            time.sleep(2)
             continue
 
         try:
@@ -2010,10 +2030,12 @@ class KabbalahTrial(CustomAction):
 
     活动页签→夏拉姆之门卡片→3D 房间→快捷菜单(兔子头长按)→拾荒者商店
     →买每日免费「随机挑战符石」→菜单→符石挑战→滑到目标等级卡片居中
-    →长按等级字母→组队设置(仅好友+自动匹配关)→确定(860,487)
-    →联机房间→战斗开始(长按)→战斗介绍页(不点，等自动)→技能轮点战斗
+    →长按等级字母→组队设置(仅好友+自动匹配关)→确定(861,495)
+    →联机·房间页→右下「战斗开始」(1197,676,可被吞需重试)→倒计时
+    →战斗介绍页(不点，等自动)→技能轮点战斗
     →胜利(结算)/失败(回列表)→按次数循环/失败换下一个等级
     →菜单→夏拉姆任务领奖→钥石兑换(聚灵开启，网页开关)→退出房间。
+    （11-29 录屏：单人可直接开战，无需队友/自动匹配）
 
     3.7.4 交互要点：多数按钮需长按 ~600ms（瞬时点击被吞）。
     """
@@ -2101,8 +2123,15 @@ class KabbalahTrial(CustomAction):
 
     def _enter_room(self, context, ctrl):
         if self._in_room(context, ctrl):
-            _log("已在夏拉姆房间")
-            return True
+            # 视角验证：兔子头模板不命中=视角被拖歪（固定坐标全失效），退出重进
+            img = _shot(ctrl)
+            v = _hit(context, img, "夏拉姆_菜单按钮") if img is not None else None
+            if v is not None and v.hit:
+                _log("已在夏拉姆房间（视角正常）")
+                return True
+            _log("在房间但视角漂移，退出重进复位")
+            self._exit_kabbalah(context, ctrl)
+            time.sleep(3)
         # 夏拉姆内部子页面（列表/商店/聚灵）→ 逐级返回房间
         if self._inside_kabbalah(context, ctrl):
             _log("在夏拉姆内部子页面，逐级返回房间")
@@ -2113,15 +2142,24 @@ class KabbalahTrial(CustomAction):
                     return True
         if not _ensure_main_screen(context, ctrl):
             return False
-        if not _navigate_activity(context, ctrl, "活动_夏拉姆之门卡片", "夏拉姆之门",
-                                  partial_names=["夏拉姆"]):
-            return False
-        time.sleep(4)
-        for _ in range(3):
-            if self._in_room(context, ctrl):
-                _log("已进入夏拉姆房间")
-                return True
-            time.sleep(2)
+        for round_ in range(2):
+            if not _navigate_activity(context, ctrl, "活动_夏拉姆之门卡片", "夏拉姆之门",
+                                      partial_names=["夏拉姆"]):
+                return False
+            time.sleep(4)
+            for _ in range(3):
+                if self._in_room(context, ctrl):
+                    img = _shot(ctrl)
+                    v = _hit(context, img, "夏拉姆_菜单按钮") if img is not None else None
+                    if v is not None and v.hit:
+                        _log("已进入夏拉姆房间（视角正常）")
+                        return True
+                    _log("进入房间但视角漂移，退出重进")
+                    break
+                time.sleep(2)
+            self._exit_kabbalah(context, ctrl)
+            if not _ensure_main_screen(context, ctrl):
+                return False
         return False
 
     # ---- 快捷菜单（兔子头 toggle；先截图判断开合状态） ----
@@ -2136,20 +2174,26 @@ class KabbalahTrial(CustomAction):
     def _open_menu(self, context, ctrl):
         if self._menu_open(context, ctrl):
             return True
-        # 游戏输入偶发被吞（3.7.4），点兔子头最多重试 4 次
-        for attempt in range(4):
-            _click_hold(ctrl, 64, 127, 600, 2.2)
+        # 兔子头是 3D 物件：长按会被解释为拖动视角（11-29 实锤，视角一转
+        # 全部固定坐标失效）——必须用短点，多试几次
+        for attempt in range(5):
+            _adb_tap(64, 127, 2.2)
             if self._menu_open(context, ctrl):
                 return True
-            time.sleep(1.2)
+            time.sleep(1.0)
         return False
 
     def _menu_item(self, context, ctrl, item_y, wait=2.5):
-        """打开菜单并点击某项（y 为菜单项行位置）"""
+        """打开菜单并点击某项（y 为菜单项行位置）。
+        11-29：菜单项点击用 adb tap（MaaFW 长按被吞率高），点后验证菜单收起"""
         if not self._open_menu(context, ctrl):
             _log("快捷菜单未展开")
             return False
-        _click_hold(ctrl, 150, item_y, 600, wait)
+        for _ in range(3):
+            _adb_tap(150, item_y, wait)
+            if not self._menu_open(context, ctrl):
+                return True   # 菜单收起 = 点击已被界面消费
+            _log("菜单项点击被吞，重点")
         return True
 
     # ---- 拾荒者商店：买每日免费符石 ----
@@ -2157,14 +2201,45 @@ class KabbalahTrial(CustomAction):
     def _buy_free_stone(self, context, ctrl):
         if not self._menu_item(context, ctrl, 500, wait=3.0):   # 拾荒者商店
             return
-        time.sleep(1.0)
-        img = _shot(ctrl)
-        if img is None:
+        time.sleep(1.5)
+        # 商店会记住上次页签——确保在「夏拉姆」页签（初级礼包/免费符石都在这页）。
+        # 「初级挑战礼包」是艺术字 OCR 读不出（11-29 实测），页签定位改用
+        # 左栏「夏拉姆」文字（常规字体）+ 商店标题「补给」双验证
+        in_shop = False
+        for _ in range(3):
+            img = _shot(ctrl)
+            if img is None:
+                continue
+            t = _hit(context, img, "夏拉姆_商店页验证")
+            if t is not None and t.hit:
+                in_shop = True
+                break
+            _adb_tap(55, 230, 2.5)   # 左栏「夏拉姆」页签
+        if not in_shop:
+            _log("未进入商店夏拉姆页签，跳过")
             self._back_to_room(context, ctrl)
             return
-        free = _hit(context, img, "夏拉姆_商店免费符石")
+        img = _shot(ctrl)
+        free = _hit(context, img, "夏拉姆_商店免费符石") if img is not None else None
         if free is None or not free.hit:
-            _log("商店当前无免费符石（已买/未刷出），跳过")
+            _log("无免费符石，付费购买初级挑战礼包（200钻）")
+            _adb_tap(257, 625, 3.0)   # 礼包卡片下方购买按钮
+            img = _shot(ctrl)
+            conf = _hit(context, img, "夏拉姆_购买确认") if img is not None else None
+            if conf is not None and conf.hit:
+                cb = list(conf.box)
+                _adb_tap(cb[0] + cb[2] / 2, cb[1] + cb[3] / 2, 3.0)
+                _log("初级挑战礼包购买完成")
+                # 关闭「获得物品」弹窗（不关符石不入包，开战会提示不足）
+                for _ in range(3):
+                    img2 = _shot(ctrl)
+                    g = _hit(context, img2, "世界之眼_获得物品关闭") if img2 is not None else None
+                    if g is not None and g.hit:
+                        _click(ctrl, 640, 550, 2.5)
+                        break
+                    time.sleep(1.2)
+            else:
+                _log("购买确认弹窗未出现（可能钻石不足）")
             self._back_to_room(context, ctrl)
             return
         b = list(free.box)
@@ -2238,7 +2313,7 @@ class KabbalahTrial(CustomAction):
             else:
                 _log("组队设置弹窗未出现（字母点击被吞），重试")
                 continue
-            _click_hold(ctrl, 860, 487, 400, 3.0)   # 确定
+            _click_hold(ctrl, 861, 495, 400, 3.0)   # 确定 → 联机·房间页（11-29 录屏校准）
             at_room = False
             for _ in range(4):
                 img = _shot(ctrl)
@@ -2260,7 +2335,31 @@ class KabbalahTrial(CustomAction):
                 _click_hold(ctrl, 545, 520, 600, 2.5)
                 continue
 
-            _click_hold(ctrl, 1187, 680, 600, 5.0)   # 战斗开始 → 介绍页
+            # 联机·房间页右下「战斗开始」(1197,676) → 倒计时 1~3s → 介绍页。
+            # 11-29 教训：倒计时期间按钮仍显示在画面上（不能以按钮是否在判断成败）；
+            # 有效通道 = MaaFW swipe 长按 400ms（18:37 实测成功开战），
+            # adb input tap / MaaFW 短点均无效。点一次 → 等 8s → 弹回检测 → 重试
+            started = False
+            for _ in range(3):
+                img = _shot(ctrl)
+                st = _hit(context, img, "夏拉姆_战斗开始") if img is not None else None
+                if st is None or not st.hit:
+                    _log("战斗开始按钮消失（已转场）")
+                    started = True
+                    break
+                b = list(st.box)
+                _log("点联机·房间「战斗开始」（MaaFW 长按）")
+                _click_hold(ctrl, b[0] + b[2] / 2, b[1] + b[3] / 2, 400, 8.0)   # 倒计时+转场
+                img2 = _shot(ctrl)
+                m = _hit(context, img2, "夏拉姆_菜单按钮") if img2 is not None else None
+                if m is None or not m.hit:
+                    started = True   # 未弹回 3D 房间 = 开战成功
+                    break
+                _log("点战斗开始后弹回房间，重试")
+            if not started:
+                _log("战斗开始重试后仍弹回房间，结束本等级")
+                self._back_to_room(context, ctrl)
+                return wins
             win = self._fight_loop(context, ctrl)
             if win is None:
                 return -1
@@ -2299,16 +2398,21 @@ class KabbalahTrial(CustomAction):
                 _log("已回到符石挑战列表（战斗失败）")
                 return False
 
-            # 房间停留检测：符石挑战为多人副本，单人（自动匹配关）无法开战，
-            # 点战斗开始后弹回房间——连续 3 轮在房间即判定，不再空点技能
-            m = _hit(context, img, "夏拉姆_菜单按钮")
-            if m is not None and m.hit:
-                room_stuck += 1
-                if room_stuck >= 3:
-                    _log("开战后弹回房间（单人无法开战，符石挑战需组队/自动匹配），判定失败")
-                    return False
-            else:
+            # 房间停留检测：点战斗开始后若弹回 3D 房间（兔子头菜单可见）则判负。
+            # 注意战斗画面会让兔子头模板低阈值误命中（11-29 录屏实锤）——
+            # 右上倒计时「分:秒」（战斗中特征）命中时绝不判弹回
+            fight_now = _hit(context, img, "夏拉姆_战斗中")
+            if fight_now is not None and fight_now.hit:
                 room_stuck = 0
+            else:
+                m = _hit(context, img, "夏拉姆_菜单按钮")
+                if m is not None and m.hit:
+                    room_stuck += 1
+                    if room_stuck >= 4:
+                        _log("开战后弹回房间（连点 4 轮检测到 3D 房间），判定失败")
+                        return False
+                else:
+                    room_stuck = 0
 
             # 介绍页停留检测：一直停在介绍页=战斗没开始（缺门票/网络），快速判负
             tip = _hit(context, img, "夏拉姆_介绍页提示")
@@ -2427,12 +2531,13 @@ class KabbalahTrial(CustomAction):
     def _exit_kabbalah(self, context, ctrl):
         if not self._in_room(context, ctrl):
             return
-        _click_hold(ctrl, 1230, 112, 600, 2.5)
+        _adb_tap(1230, 112, 3.0)   # 退出图标（adb tap）
         img = _shot(ctrl)
         if img is not None:
             c = _hit(context, img, "夏拉姆之门_退出确认")
             if c is not None and c.hit:
-                _click_hold(ctrl, 895, 515, 600, 2.5)
+                _adb_tap(900, 518, 3.0)   # 确认
+                _adb_tap(900, 518, 2.0)   # 双保险
         _log("已退出夏拉姆之门")
 
 
