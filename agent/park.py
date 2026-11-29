@@ -27,7 +27,7 @@ _DAILY_CONFIG_PATH = os.path.join(_PROJECT_DIR, "config", "daily_config.json")
 
 # adb 直连通道（个别按钮 MaaFW 注入无效时用，如夏拉姆「战斗开始」）
 _ADB_PATH = r"D:\leidian\LDPlayer9\adb.exe"
-_ADB_SERIAL = "127.0.0.1:5559"
+_ADB_SERIAL = "emulator-5558"
 
 DEFAULT_CONFIG = {
     "normal_slot": 1,  # 每层（非10整数层）奖励：选第几个槽位（1~5）
@@ -2285,23 +2285,49 @@ class KabbalahTrial(CustomAction):
         tpl = self.GRADE_TEMPLATES[grade]
 
         found = False
-        for step in range(14):
+        centered = False
+        for step in range(16):
             img = _shot(ctrl)
             if img is not None:
                 d = _hit(context, img, tpl)
                 if d is not None and d.hit:
-                    found = True
-                    break
+                    b = list(d.box)
+                    cx = b[0] + b[2] / 2
+                    if 470 <= cx <= 700:
+                        found = True
+                        centered = True
+                        break
+                    # 模板命中但卡片未居中（11-29 教训：直接点居中坐标会点错
+                    # 邻卡——撤旦 B 级被当成 D 级打）→ 点该卡使其居中
+                    _log(f"{grade} 卡在 x={cx:.0f}，点击使其居中")
+                    _click_hold(ctrl, cx, b[1] + b[3] / 2, 350, 3.0)
+                    continue
             _click_hold(ctrl, 940, 450, 350, 1.4)   # 滚一张（点右邻卡片）
             time.sleep(1.0)
         if not found:
             _log(f"{grade} 级卡片未找到，跳过")
             self._back_to_room(context, ctrl)
             return 0
-        _log(f"{grade} 级卡片已锁定，开始挑战")
+        if not centered:
+            _log(f"{grade} 级卡片未能居中，跳过")
+            self._back_to_room(context, ctrl)
+            return 0
+        _log(f"{grade} 级卡片已锁定居中，开始挑战")
 
         wins = 0
         for _attempt in range(remaining):
+            # 点居中字母前先复验：居中的必须是目标等级（防点错邻卡）
+            img = _shot(ctrl)
+            ok = False
+            if img is not None:
+                d = _hit(context, img, tpl)
+                if d is not None and d.hit:
+                    b = list(d.box)
+                    cx = b[0] + b[2] / 2
+                    ok = 470 <= cx <= 700
+            if not ok:
+                _log(f"居中卡非 {grade} 级，重新定位")
+                return self._challenge_grade(context, ctrl, grade, remaining)
             _click_hold(ctrl, 545, 520, 600, 2.5)   # 点居中字母 → 组队设置
             img = _shot(ctrl)
             if img is None:
@@ -2335,10 +2361,10 @@ class KabbalahTrial(CustomAction):
                 _click_hold(ctrl, 545, 520, 600, 2.5)
                 continue
 
-            # 联机·房间页右下「战斗开始」(1197,676) → 倒计时 1~3s → 介绍页。
+            # 联机·房间页右下「战斗开始」→ 倒计时 1~3s → 介绍页。
             # 11-29 教训：倒计时期间按钮仍显示在画面上（不能以按钮是否在判断成败）；
-            # 有效通道 = MaaFW swipe 长按 400ms（18:37 实测成功开战），
-            # adb input tap / MaaFW 短点均无效。点一次 → 等 8s → 弹回检测 → 重试
+            # 唯一成功通道 = MaaFW 长按 600ms @ 固定坐标 (1187,680)（OCR 框中心
+            # (1197,676) 差 10px 就点不上！），点一次 → 等 8s → 弹回检测 → 重试
             started = False
             for _ in range(3):
                 img = _shot(ctrl)
@@ -2347,9 +2373,18 @@ class KabbalahTrial(CustomAction):
                     _log("战斗开始按钮消失（已转场）")
                     started = True
                     break
-                b = list(st.box)
-                _log("点联机·房间「战斗开始」（MaaFW 长按）")
-                _click_hold(ctrl, b[0] + b[2] / 2, b[1] + b[3] / 2, 400, 8.0)   # 倒计时+转场
+                _log("点联机·房间「战斗开始」（MaaFW 长按 1187,680）")
+                _click_hold(ctrl, 1187, 680, 600, 3.0)   # 确认弹窗窗口期
+                try:
+                    from PIL import Image
+                    import numpy as np
+                    img_dbg = _shot(ctrl)
+                    if img_dbg is not None:
+                        Image.fromarray(np.ascontiguousarray(np.array(img_dbg)[:, :, ::-1])).save(
+                            os.path.join(_PROJECT_DIR, "..", "_shots", "kb_start_mid.png"))
+                except Exception:
+                    pass
+                time.sleep(5.0)   # 倒计时+转场
                 img2 = _shot(ctrl)
                 m = _hit(context, img2, "夏拉姆_菜单按钮") if img2 is not None else None
                 if m is None or not m.hit:
@@ -2373,11 +2408,12 @@ class KabbalahTrial(CustomAction):
         return wins
 
     def _fight_loop(self, context, ctrl):
-        """战斗轮点技能直至胜利/失败。True=胜利 False=失败 None=致命"""
+        """战斗轮点技能直至胜利/失败。True=胜利 False=失败 None=致命。
+        状态判定互斥优先级：胜利 > 挑战列表(判负) > 介绍页 > 战斗中 > 弹回房间。
+        介绍页/战斗中都会让兔子头模板低阈值误命中——必须先排除才能判弹回。"""
         rounds = 0
-        intro_stuck = 0   # 连续停留在介绍页的轮数（战斗未开始检测）
-        room_stuck = 0    # 连续停留在房间的轮数（11-29 实测：单人开战，
-                          # 点「战斗开始」后因队伍人数不足直接弹回房间）
+        intro_stuck = 0   # 连续停留在介绍页的轮数
+        room_stuck = 0    # 连续检测到 3D 房间（真弹回）的轮数
         while rounds < 100:
             rounds += 1
             img = _shot(ctrl)
@@ -2398,31 +2434,29 @@ class KabbalahTrial(CustomAction):
                 _log("已回到符石挑战列表（战斗失败）")
                 return False
 
-            # 房间停留检测：点战斗开始后若弹回 3D 房间（兔子头菜单可见）则判负。
-            # 注意战斗画面会让兔子头模板低阈值误命中（11-29 录屏实锤）——
-            # 右上倒计时「分:秒」（战斗中特征）命中时绝不判弹回
-            fight_now = _hit(context, img, "夏拉姆_战斗中")
-            if fight_now is not None and fight_now.hit:
-                room_stuck = 0
-            else:
-                m = _hit(context, img, "夏拉姆_菜单按钮")
-                if m is not None and m.hit:
-                    room_stuck += 1
-                    if room_stuck >= 4:
-                        _log("开战后弹回房间（连点 4 轮检测到 3D 房间），判定失败")
-                        return False
-                else:
-                    room_stuck = 0
-
-            # 介绍页停留检测：一直停在介绍页=战斗没开始（缺门票/网络），快速判负
+            # 介绍页（「小提示」标签）：出现后 ~8 秒自动进战斗，不算弹回
             tip = _hit(context, img, "夏拉姆_介绍页提示")
             if tip is not None and tip.hit:
                 intro_stuck += 1
-                if intro_stuck >= 3:
+                room_stuck = 0
+                if intro_stuck >= 8:
                     _log("介绍页停留过久（战斗未开始，可能缺门票），判定失败")
                     return False
             else:
                 intro_stuck = 0
+                # 战斗中（右上倒计时[分:秒]）：绝不判弹回
+                fight_now = _hit(context, img, "夏拉姆_战斗中")
+                if fight_now is not None and fight_now.hit:
+                    room_stuck = 0
+                else:
+                    m = _hit(context, img, "夏拉姆_菜单按钮")
+                    if m is not None and m.hit:
+                        room_stuck += 1
+                        if room_stuck >= 4:
+                            _log("连续 4 轮检测到 3D 房间（弹回），判定失败")
+                            return False
+                    else:
+                        room_stuck = 0
 
             # 战斗中（含介绍页等待）：轮点技能，1.2s 错开
             for k in range(len(self.SKILLS)):
