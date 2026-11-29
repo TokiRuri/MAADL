@@ -201,6 +201,19 @@ def _adb_tap(x, y, delay=3.0):
     time.sleep(delay)
 
 
+def _adb_hold(x, y, hold_ms=600, delay=3.0):
+    """adb input swipe 原地长按（真长按：按住 ms 后抬指）。
+    11-30 实锤：MaaFW swipe 的按住时长不可靠（抬指快），
+    需要触发"长按弹窗"的交互（如战斗开始→精灵选择）必须用此通道。"""
+    try:
+        subprocess.run([_ADB_PATH, "-s", _ADB_SERIAL, "shell", "input", "swipe",
+                        str(int(x)), str(int(y)), str(int(x)), str(int(y)), str(int(hold_ms))],
+                       capture_output=True, timeout=15)
+    except Exception as e:
+        _log(f"adb hold 异常: {e}")
+    time.sleep(delay)
+
+
 def _shot(ctrl):
     """模拟器截图：轮询等待完成（15 秒/次），重试 3 次。
     连续失败后重连控制器——MaaFW 截图 job 队列在模拟器卡顿时会堵塞，
@@ -869,9 +882,9 @@ def load_daily_config():
         cfg["park_mode"] = data.get("park_mode", "hard")
         cfg["park_max_stages"] = max(1, min(30, int(data.get("park_max_stages", 3))))
         cfg["story_volume"] = max(1, min(22, int(data.get("story_volume", 6))))
-        grades = data.get("kabbalah_grades", ["D"])
+        grades = data.get("kabbalah_grades", ["C", "D"])
         valid = [g for g in ("SSS", "SS", "S", "A", "B", "C", "D") if g in grades] if isinstance(grades, list) else []
-        cfg["kabbalah_grades"] = valid or ["D"]
+        cfg["kabbalah_grades"] = valid or ["C", "D"]
         cfg["kabbalah_times"] = max(1, min(9, int(data.get("kabbalah_times", 3))))
         cfg["kabbalah_exchange"] = bool(data.get("kabbalah_exchange", False))
         cfg["theater_times"] = max(1, min(5, int(data.get("theater_times", 1))))
@@ -2040,14 +2053,16 @@ class KabbalahTrial(CustomAction):
     3.7.4 交互要点：多数按钮需长按 ~600ms（瞬时点击被吞）。
     """
 
-    SKILLS = [(225, 483), (450, 487), (312, 523), (600, 498), (545, 585), (810, 535)]
-    SPECIAL = (620, 330)   # 金光大圆（特殊/觉醒）
+    # 符石挑战战斗技能位（11-30 录屏校准：右下技能群；旧坐标点场景=走路）
+    SKILLS = [(745, 655), (880, 645), (1040, 650), (930, 565), (1045, 450)]
+    SPECIAL = (1040, 325)   # 金圈特殊技
     GRADE_TEMPLATES = {
         "S": "夏拉姆_等级S",
         "A": "夏拉姆_等级A",
         "B": "夏拉姆_等级B",
+        "C": "夏拉姆_等级C",
         "D": "夏拉姆_等级D",
-    }   # C/SS/SSS 暂无模板素材
+    }   # SS/SSS 暂无模板素材
     GRADE_ORDER = ["SSS", "SS", "S", "A", "B", "C", "D"]
 
     def run(self, context, argv) -> bool:
@@ -2198,6 +2213,51 @@ class KabbalahTrial(CustomAction):
 
     # ---- 拾荒者商店：买每日免费符石 ----
 
+    def _buy_stone_packs(self, context, ctrl, count=1):
+        """付费购买「初级挑战礼包」（200钻=300晶石+随机D-B级符石）count 个。
+        返回成功购买个数。注意礼包标题是艺术字 OCR 读不出——页签用
+        「补给」标题验证，购买按钮固定坐标 (257,625)。"""
+        if not self._menu_item(context, ctrl, 500, wait=3.0):   # 拾荒者商店
+            return 0
+        time.sleep(1.5)
+        in_shop = False
+        for _ in range(3):
+            img = _shot(ctrl)
+            if img is None:
+                continue
+            t = _hit(context, img, "夏拉姆_商店页验证")
+            if t is not None and t.hit:
+                in_shop = True
+                break
+            _adb_tap(55, 230, 2.5)   # 左栏「夏拉姆」页签
+        if not in_shop:
+            _log("未进入商店夏拉姆页签，跳过购买")
+            self._back_to_room(context, ctrl)
+            return 0
+        bought = 0
+        for _ in range(count):
+            _adb_tap(257, 625, 3.0)   # 礼包卡片下方购买按钮
+            img = _shot(ctrl)
+            conf = _hit(context, img, "夏拉姆_购买确认") if img is not None else None
+            if conf is None or not conf.hit:
+                _log("购买确认未出现（今日次数用完/钻石不足），停止补买")
+                break
+            cb = list(conf.box)
+            _adb_tap(cb[0] + cb[2] / 2, cb[1] + cb[3] / 2, 3.0)
+            bought += 1
+            # 关闭「获得物品」弹窗（不关符石不入包）
+            for _ in range(3):
+                img2 = _shot(ctrl)
+                g = _hit(context, img2, "世界之眼_获得物品关闭") if img2 is not None else None
+                if g is not None and g.hit:
+                    _click(ctrl, 640, 550, 2.5)
+                    break
+                time.sleep(1.2)
+            time.sleep(1.0)
+        _log(f"购买初级挑战礼包 {bought}/{count} 个")
+        self._back_to_room(context, ctrl)
+        return bought
+
     def _buy_free_stone(self, context, ctrl):
         if not self._menu_item(context, ctrl, 500, wait=3.0):   # 拾荒者商店
             return
@@ -2223,24 +2283,8 @@ class KabbalahTrial(CustomAction):
         free = _hit(context, img, "夏拉姆_商店免费符石") if img is not None else None
         if free is None or not free.hit:
             _log("无免费符石，付费购买初级挑战礼包（200钻）")
-            _adb_tap(257, 625, 3.0)   # 礼包卡片下方购买按钮
-            img = _shot(ctrl)
-            conf = _hit(context, img, "夏拉姆_购买确认") if img is not None else None
-            if conf is not None and conf.hit:
-                cb = list(conf.box)
-                _adb_tap(cb[0] + cb[2] / 2, cb[1] + cb[3] / 2, 3.0)
-                _log("初级挑战礼包购买完成")
-                # 关闭「获得物品」弹窗（不关符石不入包，开战会提示不足）
-                for _ in range(3):
-                    img2 = _shot(ctrl)
-                    g = _hit(context, img2, "世界之眼_获得物品关闭") if img2 is not None else None
-                    if g is not None and g.hit:
-                        _click(ctrl, 640, 550, 2.5)
-                        break
-                    time.sleep(1.2)
-            else:
-                _log("购买确认弹窗未出现（可能钻石不足）")
             self._back_to_room(context, ctrl)
+            self._buy_stone_packs(context, ctrl, 1)
             return
         b = list(free.box)
         cx = int(b[0] + b[2] / 2)
@@ -2265,8 +2309,10 @@ class KabbalahTrial(CustomAction):
                 _click(ctrl, 55, 35, 2.0)
                 break
             time.sleep(1.2)
-        _log("免费符石购买完成" if confirmed else "购买确认弹窗未出现")
+        _log("免费符石购买完成" if confirmed else "免费符石已领过（按钮灰色），转付费补货")
         self._back_to_room(context, ctrl)
+        if not confirmed:
+            self._buy_stone_packs(context, ctrl, 1)   # 免费已领 → 付费保证有票
 
     def _back_to_room(self, context, ctrl):
         """左上返回回房间并确认（11-29 加固：点击被吞时加长按压多轮重试）"""
@@ -2279,67 +2325,74 @@ class KabbalahTrial(CustomAction):
     # ---- 符石挑战 ----
 
     def _challenge_grade(self, context, ctrl, grade, remaining):
-        """挑战指定等级最多 remaining 次；返回成功场数（-1=致命）"""
-        if not self._menu_item(context, ctrl, 375, wait=3.5):   # 符石挑战
-            return 0
+        """挑战指定等级最多 remaining 次；返回成功场数（-1=致命）。
+        11-30 重构：弹回（缺对应等级符石）→ 补买礼包 → 回列表重新锁卡再战；
+        真打输 → 换下一等级。全程无递归。"""
         tpl = self.GRADE_TEMPLATES[grade]
 
-        found = False
-        centered = False
-        for step in range(16):
-            img = _shot(ctrl)
-            if img is not None:
-                d = _hit(context, img, tpl)
-                if d is not None and d.hit:
-                    b = list(d.box)
-                    cx = b[0] + b[2] / 2
-                    if 470 <= cx <= 700:
-                        found = True
-                        centered = True
-                        break
-                    # 模板命中但卡片未居中（11-29 教训：直接点居中坐标会点错
-                    # 邻卡——撤旦 B 级被当成 D 级打）→ 点该卡使其居中
-                    _log(f"{grade} 卡在 x={cx:.0f}，点击使其居中")
-                    _click_hold(ctrl, cx, b[1] + b[3] / 2, 350, 3.0)
-                    continue
-            _click_hold(ctrl, 940, 450, 350, 1.4)   # 滚一张（点右邻卡片）
-            time.sleep(1.0)
-        if not found:
-            _log(f"{grade} 级卡片未找到，跳过")
-            self._back_to_room(context, ctrl)
+        def lock_centered():
+            """大滑重置到列表最左端点，再向右扫到目标卡居中；True=已锁定居中"""
+            for _ in range(2):
+                ctrl.post_swipe(1100, 360, 200, 360, 800).wait()
+                time.sleep(2.0)
+            for _step in range(16):
+                img = _shot(ctrl)
+                if img is not None:
+                    d = _hit(context, img, tpl)
+                    if d is not None and d.hit:
+                        b = list(d.box)
+                        cx = b[0] + b[2] / 2
+                        if 470 <= cx <= 700:
+                            return True
+                        _log(f"{grade} 卡在 x={cx:.0f}，点击使其居中")
+                        _click_hold(ctrl, cx, b[1] + b[3] / 2, 350, 3.0)
+                        continue
+                _click_hold(ctrl, 940, 450, 350, 1.4)   # 点右邻卡滚动
+                time.sleep(1.0)
+            return False
+
+        if not self._menu_item(context, ctrl, 375, wait=3.5):   # 符石挑战列表
             return 0
-        if not centered:
-            _log(f"{grade} 级卡片未能居中，跳过")
+        if not lock_centered():
+            _log(f"{grade} 级卡片未找到/未能居中，跳过")
             self._back_to_room(context, ctrl)
             return 0
         _log(f"{grade} 级卡片已锁定居中，开始挑战")
 
         wins = 0
-        for _attempt in range(remaining):
-            # 点居中字母前先复验：居中的必须是目标等级（防点错邻卡）
+        retry_bought = 0
+        self.bounced_back = False
+        attempts = 0
+        max_attempts = remaining + 6
+
+        while attempts < max_attempts and wins < remaining:
+            attempts += 1
+            # 复验居中卡等级（防点错邻卡）
             img = _shot(ctrl)
             ok = False
             if img is not None:
                 d = _hit(context, img, tpl)
                 if d is not None and d.hit:
                     b = list(d.box)
-                    cx = b[0] + b[2] / 2
-                    ok = 470 <= cx <= 700
+                    ok = 470 <= (b[0] + b[2] / 2) <= 700
             if not ok:
-                _log(f"居中卡非 {grade} 级，重新定位")
-                return self._challenge_grade(context, ctrl, grade, remaining)
+                _log(f"居中卡非 {grade} 级，重新锁卡")
+                if not lock_centered():
+                    _log("重新锁卡失败，结束本等级")
+                    break
+
             _click_hold(ctrl, 545, 520, 600, 2.5)   # 点居中字母 → 组队设置
             img = _shot(ctrl)
             if img is None:
                 continue
             only = _hit(context, img, "夏拉姆_组队仅好友")
-            if only is not None and only.hit:
-                ob = list(only.box)
-                _click_hold(ctrl, ob[0] + ob[2] / 2, ob[1] + ob[3] / 2, 600, 1.2)
-            else:
+            if only is None or not only.hit:
                 _log("组队设置弹窗未出现（字母点击被吞），重试")
                 continue
-            _click_hold(ctrl, 861, 495, 400, 3.0)   # 确定 → 联机·房间页（11-29 录屏校准）
+            ob = list(only.box)
+            _click_hold(ctrl, ob[0] + ob[2] / 2, ob[1] + ob[3] / 2, 600, 1.2)
+            _click_hold(ctrl, 861, 495, 400, 3.0)   # 确定 → 联机·房间页
+
             at_room = False
             for _ in range(4):
                 img = _shot(ctrl)
@@ -2361,10 +2414,7 @@ class KabbalahTrial(CustomAction):
                 _click_hold(ctrl, 545, 520, 600, 2.5)
                 continue
 
-            # 联机·房间页右下「战斗开始」→ 倒计时 1~3s → 介绍页。
-            # 11-29 教训：倒计时期间按钮仍显示在画面上（不能以按钮是否在判断成败）；
-            # 唯一成功通道 = MaaFW 长按 600ms @ 固定坐标 (1187,680)（OCR 框中心
-            # (1197,676) 差 10px 就点不上！），点一次 → 等 8s → 弹回检测 → 重试
+            # 联机·房间页右下「战斗开始」→ 精灵选择弹窗（必须处理！）→ 倒计时 → 介绍页 → 战斗
             started = False
             for _ in range(3):
                 img = _shot(ctrl)
@@ -2373,34 +2423,56 @@ class KabbalahTrial(CustomAction):
                     _log("战斗开始按钮消失（已转场）")
                     started = True
                     break
-                _log("点联机·房间「战斗开始」（MaaFW 长按 1187,680）")
-                _click_hold(ctrl, 1187, 680, 600, 3.0)   # 确认弹窗窗口期
-                try:
-                    from PIL import Image
-                    import numpy as np
-                    img_dbg = _shot(ctrl)
-                    if img_dbg is not None:
-                        Image.fromarray(np.ascontiguousarray(np.array(img_dbg)[:, :, ::-1])).save(
-                            os.path.join(_PROJECT_DIR, "..", "_shots", "kb_start_mid.png"))
-                except Exception:
-                    pass
-                time.sleep(5.0)   # 倒计时+转场
+                _log("点联机·房间「战斗开始」（adb 长按 1187,680）")
+                _adb_hold(1187, 680, 600, 3.0)   # 真长按触发精灵选择弹窗
+                sel = wait_hit(context, ctrl, "夏拉姆_精灵选择弹窗", 6)
+                if sel is not None:
+                    _log("精灵选择弹窗出现，点「当前已选」")
+                    ok_btn = wait_hit(context, ctrl, "夏拉姆_当前已选", 5)
+                    if ok_btn is not None:
+                        ob2 = _box_center(ok_btn)
+                        _adb_hold(ob2[0], ob2[1], 400, 8.0)   # 倒计时+转场
+                    else:
+                        _adb_hold(1107, 605, 400, 8.0)   # 兜底坐标
+                else:
+                    time.sleep(5.0)   # 无弹窗：倒计时+转场
                 img2 = _shot(ctrl)
                 m = _hit(context, img2, "夏拉姆_菜单按钮") if img2 is not None else None
                 if m is None or not m.hit:
                     started = True   # 未弹回 3D 房间 = 开战成功
                     break
                 _log("点战斗开始后弹回房间，重试")
+
             if not started:
-                _log("战斗开始重试后仍弹回房间，结束本等级")
                 self._back_to_room(context, ctrl)
+                # 弹回=背包无对应等级符石（礼包随机 D-B）——补买重试
+                if retry_bought < 5:
+                    retry_bought += 1
+                    _log(f"弹回：疑似无 {grade} 级符石，补买礼包（第 {retry_bought}/5 次，每次 2 个）")
+                    bought = self._buy_stone_packs(context, ctrl, 2)
+                    if bought:
+                        if self._menu_item(context, ctrl, 375, wait=3.5) and lock_centered():
+                            continue
+                _log("补买后仍无法开战，结束本等级")
                 return wins
+
             win = self._fight_loop(context, ctrl)
             if win is None:
                 return -1
             if win:
                 wins += 1
+                self.bounced_back = False
             else:
+                # 弹回房间（缺对应等级符石）→ 补买重试；真打输 → 换下一等级
+                if getattr(self, "bounced_back", False):
+                    self.bounced_back = False
+                    if retry_bought < 5:
+                        retry_bought += 1
+                        _log(f"弹回：疑似无 {grade} 级符石，补买礼包（第 {retry_bought}/5 次，每次 2 个）")
+                        bought = self._buy_stone_packs(context, ctrl, 2)
+                        if bought:
+                            if self._menu_item(context, ctrl, 375, wait=3.5) and lock_centered():
+                                continue
                 _log(f"{grade} 级挑战失败，尝试下一等级")
                 break
 
@@ -2454,6 +2526,7 @@ class KabbalahTrial(CustomAction):
                         room_stuck += 1
                         if room_stuck >= 4:
                             _log("连续 4 轮检测到 3D 房间（弹回），判定失败")
+                            self.bounced_back = True   # 弹回=缺对应等级符石，触发补买
                             return False
                     else:
                         room_stuck = 0
