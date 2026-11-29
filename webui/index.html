@@ -212,6 +212,32 @@
 </div>
 
 <div class="card">
+  <h2>约会 · 手工制作</h2>
+  <div class="desc">
+    自动进约会城市→手工→翻到所选分类→选物品→材料「不足」自动跳过→制作（自动完成无需连点）→返回城市。
+    <b>次数</b>：1 / 5 / 10。
+  </div>
+  <div class="slot-row">
+    <div class="label">分类</div>
+    <div class="slot-opts" id="opts-craftpage"></div>
+  </div>
+  <div class="slot-row">
+    <div class="label">物品</div>
+    <div class="slot-opts">
+      <select id="craft-item" style="flex:1;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px;font-size:15px;font-family:inherit"></select>
+    </div>
+  </div>
+  <div class="slot-row">
+    <div class="label">制作次数</div>
+    <div class="slot-opts" id="opts-crafttimes"></div>
+  </div>
+  <div class="actions">
+    <span id="craft-msg" style="font-size:13px;color:var(--ok)"></span>
+    <button class="ghost" style="flex:0 0 auto;margin-left:auto" onclick="saveCraft()">保存</button>
+  </div>
+</div>
+
+<div class="card">
   <h2>竞技场 · 每日战斗场数</h2>
   <div class="desc">
     设置「青铜战场」每日自动匹配的场数。<b>填 0 = 不打竞技场</b>（任务会跳过）。<br>
@@ -291,6 +317,13 @@ async function loadConfig() {
     renderCookFood();
     renderCookTimes();
     document.getElementById("cook-food").value = data.park.cook_food || "干面包";
+    craftMenus = data.park.craft_menus || craftMenus;
+    craftPage = data.park.craft_page || "作品";
+    craftTimes = data.park.craft_times || 1;
+    renderCraftPage();
+    renderCraftItem();
+    renderCraftTimes();
+    document.getElementById("craft-item").value = data.park.craft_item || "幸运头绳";
     renderParkMode();
   }
   if (data.daily_order && data.daily_order.length) {
@@ -360,6 +393,88 @@ let cookMenus = {
 let cookShop = "面包店";
 let cookTimes = 1;
 const COOK_TIME_OPTS = [1, 5, 10];
+
+let craftMenus = {
+  "作品": ["幸运头绳", "白色发带", "蝴蝶结发带", "小雏菊项圈", "蝴蝶结发卡",
+           "猫咪发带", "樱花头绳", "命运手绳", "松鼠发饰"],
+  "玩偶": ["萌兔玩偶", "呆萌小马", "心形抱枕", "狐狸宝宝", "小猫宝宝",
+           "小狗挂件", "爱心小熊", "可爱小兔", "小羊公仔"],
+  "花卉": ["米兰挂饰", "浪漫紫罗兰", "混合玫瑰摆件", "桔梗手捧花", "满天星摆件",
+           "花语花环", "蔷薇手捧花", "郁金香摆件", "玫瑰摆件"]
+};
+let craftPage = "作品";
+let craftTimes = 1;
+const CRAFT_TIME_OPTS = [1, 5, 10];
+
+function renderCraftPage() {
+  const box = document.getElementById("opts-craftpage");
+  box.innerHTML = "";
+  Object.keys(craftMenus).forEach(s => {
+    const d = document.createElement("div");
+    d.className = "slot-opt" + (s === craftPage ? " on" : "");
+    d.textContent = s;
+    d.style.minWidth = "60px";
+    d.onclick = () => {
+      craftPage = s;
+      renderCraftPage();
+      renderCraftItem();
+    };
+    box.appendChild(d);
+  });
+}
+
+function renderCraftItem() {
+  const sel = document.getElementById("craft-item");
+  sel.innerHTML = "";
+  (craftMenus[craftPage] || []).forEach(f => {
+    const o = document.createElement("option");
+    o.value = f;
+    o.textContent = f;
+    sel.appendChild(o);
+  });
+}
+
+function renderCraftTimes() {
+  const box = document.getElementById("opts-crafttimes");
+  box.innerHTML = "";
+  CRAFT_TIME_OPTS.forEach(n => {
+    const d = document.createElement("div");
+    d.className = "slot-opt" + (n === craftTimes ? " on" : "");
+    d.textContent = n + " 次";
+    d.style.minWidth = "56px";
+    d.onclick = () => { craftTimes = n; renderCraftTimes(); };
+    box.appendChild(d);
+  });
+}
+
+async function saveCraft() {
+  const st = document.getElementById("craft-msg");
+  const item = document.getElementById("craft-item").value;
+  const r = await fetch("/api/park", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      mode: parkMode,
+      max_stages: parseInt(document.getElementById("park-max-stages").value, 10) || 3,
+      volume: parseInt(document.getElementById("park-volume").value, 10) || 6,
+      grades: kbGrades,
+      kabbalah_times: parseInt(document.getElementById("kb-times").value, 10) || 3,
+      kabbalah_exchange: document.getElementById("kb-exchange").checked,
+      theater_times: parseInt(document.getElementById("th-times").value, 10) || 1,
+      theater_exchange: document.getElementById("th-exchange").checked,
+      cook_shop: cookShop,
+      cook_food: document.getElementById("cook-food").value,
+      cook_times: cookTimes,
+      craft_page: craftPage,
+      craft_item: item,
+      craft_times: craftTimes
+    })
+  });
+  const data = await r.json();
+  st.textContent = data.ok ? `✓ 已保存：${data.park.craft_page} · ${data.park.craft_item} · ${data.park.craft_times} 次` : "✗ 保存失败";
+  st.style.color = data.ok ? "var(--ok)" : "#ff6b6b";
+  setTimeout(() => st.textContent = "", 4000);
+}
 
 function renderCookShop() {
   const box = document.getElementById("opts-cookshop");

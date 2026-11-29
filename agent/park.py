@@ -853,6 +853,7 @@ DAILY_STEPS = {
     "夏拉姆符石挑战": "子流程_夏拉姆",
     "剧场番外": "子流程_剧场番外",
     "约会料理": "子流程_约会料理",
+    "约会手工": "子流程_约会手工",
     "剧情推图": "剧情推图循环",
 }
 
@@ -893,6 +894,10 @@ def load_daily_config():
         cfg["cook_shop"] = shop if shop in ("面包店", "饮品店", "豪华餐厅") else "面包店"
         cfg["cook_food"] = str(data.get("cook_food", "干面包"))
         cfg["cook_times"] = max(1, min(10, int(data.get("cook_times", 1))))
+        cshop = str(data.get("craft_page", "作品"))
+        cfg["craft_page"] = cshop if cshop in ("作品", "玩偶", "花卉") else "作品"
+        cfg["craft_item"] = str(data.get("craft_item", "幸运头绳"))
+        cfg["craft_times"] = max(1, min(10, int(data.get("craft_times", 1))))
         cfg["stage_name"] = str(data.get("stage_name", cfg["stage_name"]))
         cfg["level"] = str(data.get("level", cfg["level"]))
         cfg["times"] = max(1, min(9, int(data.get("times", 1))))
@@ -3159,6 +3164,229 @@ class DateCooking(CustomAction):
                 _click(ctrl, 640, 400, 1.0)
         _log("连点 150s 未见到烹饪按钮回归")
         return False
+
+    def _back_to_city(self, context, ctrl):
+        """左上返回 → 约会城市"""
+        for _ in range(3):
+            _click(ctrl, *self.BACK, 4.0)
+            img = _shot(ctrl)
+            t = _hit(context, img, "约会_城市标题")
+            if t is not None and t.hit:
+                _log("已返回约会城市")
+                return True
+        _log("返回约会城市失败（可能仍停留原页）")
+        return False
+
+
+@AgentServer.custom_action("约会手工")
+class DateCraft(CustomAction):
+    """约会·手工制作 agent（2026-11-30 实机校准）。
+
+    主界面「约会」卡片(930,430)→约会城市→长按底部「手工」(880,660)
+    →手工·制作页（每次打开都在作品第 1 页；页序：作品/玩偶/花卉 共 3 页，
+    只能正向翻页循环）→翻页（列表左缘 (108,400) 向右拉 900ms，拉完等 5 秒）
+    →点目标物品格→材料面板 OCR 验证选中→OCR「不足」有则跳过
+    →点「制作1次」(1185,682)/「制作10次」(1185,620)→专注小游戏自动跑
+    （**与料理的唯一区别：制作过程无需连点，等待 ~20 秒自动完成**）
+    →「制作完成」点「领取奖励」(640,643)→循环→返回约会城市。
+
+    物品清单（11-30 逐格 OCR 材料面板统计，共 29 种）；作品页第 10 格
+    (160,635) 不可交互（点击无响应）。
+    """
+
+    FOODS = {
+        "作品": {
+            "幸运头绳": (60, 265), "白色发带": (160, 265),
+            "蝴蝶结发带": (60, 360), "小雏菊项圈": (160, 360),
+            "蝴蝶结发卡": (60, 455), "猫咪发带": (160, 455),
+            "樱花头绳": (60, 545), "命运手绳": (160, 545),
+            "松鼠发饰": (60, 635),
+        },
+        "玩偶": {
+            "萌兔玩偶": (60, 265), "呆萌小马": (160, 265),
+            "心形抱枕": (60, 360), "狐狸宝宝": (160, 360),
+            "小猫宝宝": (60, 455), "小狗挂件": (160, 455),
+            "爱心小熊": (60, 545), "可爱小兔": (160, 545),
+            "小羊公仔": (60, 635),
+        },
+        "花卉": {
+            "米兰挂饰": (60, 265), "浪漫紫罗兰": (160, 265),
+            "混合玫瑰摆件": (60, 360), "桔梗手捧花": (160, 360),
+            "满天星摆件": (60, 455), "花语花环": (160, 455),
+            "蔷薇手捧花": (60, 545), "郁金香摆件": (160, 545),
+            "玫瑰摆件": (60, 635),
+        },
+    }
+
+    SHOP_ORDER = ["作品", "玩偶", "花卉"]
+    DATE_CARD = (930, 430)      # 主界面「约会」卡片
+    CRAFT_BTN = (880, 660)      # 约会城市底部「手工」按钮（剪刀）
+    TAP_POS = (1130, 672)       # 专注按钮（制作小游戏——无需操作，仅兜底）
+    BACK = (55, 37)             # 左上返回
+
+    def run(self, context, argv) -> bool:
+        cfg = load_daily_config()
+        shop, food, times = cfg["craft_page"], cfg["craft_item"], cfg["craft_times"]
+        menu = self.FOODS.get(shop, {})
+        if food not in menu:
+            _log(f"物品 {food!r} 不在 {shop} 菜单里，结束（可选：{'、'.join(menu)}）")
+            return True
+        _log(f"约会手工：{shop} · {food} · {times} 次")
+
+        ctrl = context.tasker.controller
+        if ctrl is None:
+            return False
+
+        # 1. 进约会城市 + 手工页
+        if not self._enter_crafting(context, ctrl):
+            _log("未进入手工·制作页，结束")
+            return True
+
+        # 2. 翻页到目标分类（正向翻页循环）
+        if not self._goto_page(context, ctrl, shop):
+            _log(f"未翻到 {shop} 页，结束")
+            return True
+
+        # 3. 清理残留的制作完成弹窗（上轮未领取会挡住物品点击）
+        img = _shot(ctrl)
+        d = _hit(context, img, "约会_手工制作完成") if img is not None else None
+        if d is not None and d.hit:
+            _log("清理残留的制作完成弹窗")
+            _click(ctrl, 640, 643, 3.0)   # 领取奖励
+            time.sleep(2)
+
+        # 4. 选物品 + 验证 + 不足检测
+        fx, fy = menu[food]
+        if not self._select_item(context, ctrl, fx, fy, food):
+            _log(f"未能选中 {food}（面板名不匹配），保守结束")
+            return True
+        img = _shot(ctrl)
+        if img is not None:
+            d = _hit(context, img, "约会_手工材料不足")
+            if d is not None and d.hit:
+                _log(f"{food} 材料不足，跳过制作")
+                self._back_to_city(context, ctrl)
+                return True
+
+        # 4. 制作循环（等待模式：小游戏自动跑，无需连点）
+        done = self._craft(context, ctrl, times)
+        _log(f"制作完成 {done}/{times} 轮")
+
+        # 5. 回约会城市
+        self._back_to_city(context, ctrl)
+        return True
+
+    # ---- 导航 ----
+
+    def _enter_crafting(self, context, ctrl):
+        """主界面 → 约会城市 → 手工·制作页"""
+        if not _ensure_main_screen(context, ctrl):
+            return False
+        ok = False
+        for _ in range(3):
+            _click(ctrl, *self.DATE_CARD, 5.0)
+            img = _shot(ctrl)
+            t = _hit(context, img, "约会_城市标题")
+            if t is not None and t.hit:
+                ok = True
+                break
+        if not ok:
+            _log("未进入约会城市")
+            return False
+        _log("已进入约会城市")
+        # 长按「手工」按钮（剪刀；瞬时点击被吞）
+        for _ in range(3):
+            _adb_hold(*self.CRAFT_BTN, 600, 5.0)
+            img = _shot(ctrl)
+            t = _hit(context, img, "约会_手工页标题")
+            if t is not None and t.hit:
+                _log("已进入手工·制作页")
+                return True
+        _log("手工按钮长按 3 次未进入手工页")
+        return False
+
+    def _goto_page(self, context, ctrl, target):
+        """从当前页正向翻页到目标页（左缘右拉 900ms，每拉一次等 5 秒）。
+        手工页只能正向翻页循环（3→1），故先翻回第 1 页（作品）再正向数步。"""
+        # 大滑/多次正向翻回第 1 页：直接翻 3 次必回作品（3 页循环）
+        for _ in range(3):
+            ctrl.post_swipe(108, 400, 640, 400, 900).wait()
+            time.sleep(5)
+        steps = self.SHOP_ORDER.index(target)
+        for i in range(steps):
+            ctrl.post_swipe(108, 400, 640, 400, 900).wait()
+            time.sleep(5)   # 拉太快翻页无效
+        return True
+
+    def _select_item(self, context, ctrl, fx, fy, food):
+        """点物品格并用材料面板标题验证（面板标题含物品名）"""
+        for attempt in range(3):
+            _click(ctrl, fx, fy, 2.5)
+            img = _shot(ctrl)
+            if img is None:
+                continue
+            d = _hit(context, img, "约会_手工面板标题")
+            if d is not None and d.hit:
+                title = _dtext(d)
+                if food in title:
+                    _log(f"已选中 {food}（面板：{title}）")
+                    return True
+                _log(f"第 {attempt + 1} 次点击后面板为「{title}」，非 {food}")
+            else:
+                _log(f"第 {attempt + 1} 次点击后未见材料面板")
+        return False
+
+    # ---- 制作 ----
+
+    def _craft(self, context, ctrl, times):
+        """制作循环（等待模式），返回完成轮数"""
+        done = 0
+        for r in range(times):
+            if self._craft_one(context, ctrl):
+                done += 1
+            else:
+                _log(f"第 {r + 1} 轮制作未确认完成，停止")
+                break
+        return done
+
+    def _craft_one(self, context, ctrl):
+        """点制作按钮 → 等待小游戏自动完成（~20s，无需连点）→ 领取奖励"""
+        ok = False
+        for _ in range(3):
+            img = _shot(ctrl)
+            # 优先制作1次；无则制作10次；再无则单「制作」
+            entry = None
+            for e in ("约会_手工制作1次", "约会_手工制作10次", "约会_手工制作"):
+                d = _hit(context, img, e) if img is not None else None
+                if d is not None and d.hit:
+                    entry = e
+                    break
+            if entry is not None:
+                d = _hit(context, img, entry)
+                bx, by = _box_center(d)
+                _click_hold(ctrl, bx, by, 600, 3.0)
+                ok = True
+                break
+            time.sleep(1.5)
+        if not ok:
+            _click_hold(ctrl, 1185, 682, 600, 3.0)   # 兜底坐标（制作1次）
+
+        # 等待制作完成（小游戏自动跑 ~20s；10 次批量更长）→「制作完成」出现
+        done_win = wait_hit(context, ctrl, "约会_手工制作完成", 60)
+        if done_win is None:
+            _log("等待制作完成超时（60s）")
+            return False
+        # 点「领取奖励」
+        for _ in range(3):
+            img = _shot(ctrl)
+            g = _hit(context, img, "约会_手工领取奖励") if img is not None else None
+            if g is not None and g.hit:
+                gb = _box_center(g)
+                _click(ctrl, gb[0], gb[1], 3.0)
+                return True
+            # 弹窗仍在但按钮 OCR 失败 → 点兜底坐标
+            _click(ctrl, 640, 643, 3.0)
+        return True
 
     def _back_to_city(self, context, ctrl):
         """左上返回 → 约会城市"""
