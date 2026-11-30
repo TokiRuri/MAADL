@@ -64,6 +64,8 @@ adb shell pm list packages -3
 
 ## 🛠️ 参与开发
 
+> 📖 **开发知识库：[docs/知识库.md](docs/知识库.md)** —— 游戏机制总表、3.7.4 交互规律（点击通道矩阵/被吞规律）、各模块校准坐标与流程、识别技巧、故障排查。新增玩法或改坐标前必读。
+
 本项目使用官方模板 [MaaPracticeBoilerplate](https://github.com/MaaXYZ/MaaPracticeBoilerplate) 构建，欢迎 PR！
 
 ### 环境准备
