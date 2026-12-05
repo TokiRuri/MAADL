@@ -35,7 +35,7 @@ ARENA_DEFAULT = {
 DEFAULT_DAILY_ORDER = [
     "签到", "补给站", "邮件", "联络", "社团", "研发中心", "次元入侵",
     "追猎计划", "特训矩阵", "竞技场", "精灵试炼", "世界之眼", "魔女日程",
-    "每日副本", "剧情推图", "夏拉姆符石挑战", "剧场番外", "约会料理", "约会手工",
+    "每日副本", "剧情推图", "夏拉姆符石挑战", "剧场番外", "无尽回廊", "约会料理", "约会手工", "约会兼职",
 ]
 
 # 约会料理菜单（与 agent/park.py DateCooking.FOODS 保持一致）
@@ -67,13 +67,14 @@ def read_park_config():
         cfg["mode"] = data.get("park_mode", "hard")
         cfg["max_stages"] = max(1, min(30, int(data.get("park_max_stages", 3))))
         cfg["volume"] = max(1, min(22, int(data.get("story_volume", 6))))
-        grades = data.get("kabbalah_grades", ["D"])
-        valid = [g for g in ("SSS", "SS", "S", "A", "B", "C", "D") if g in grades]             if isinstance(grades, list) else []
-        cfg["kabbalah_grades"] = valid or ["D"]
+        grades = data.get("kabbalah_grades", [])
+        valid = [g for g in ("SSS", "SS", "S", "A", "B", "C", "D") if g in grades] if isinstance(grades, list) else []
+        cfg["kabbalah_grades"] = valid
         cfg["kabbalah_times"] = max(1, min(9, int(data.get("kabbalah_times", 3))))
         cfg["kabbalah_exchange"] = bool(data.get("kabbalah_exchange", False))
         cfg["theater_times"] = max(1, min(5, int(data.get("theater_times", 1))))
         cfg["theater_exchange"] = bool(data.get("theater_exchange", True))
+        cfg["endless_fail_limit"] = max(1, min(9, int(data.get("endless_fail_limit", 3))))
         shop = data.get("cook_shop", "面包店")
         cfg["cook_shop"] = shop if shop in COOK_MENUS else "面包店"
         cfg["cook_food"] = str(data.get("cook_food", "干面包"))
@@ -90,7 +91,7 @@ def read_park_config():
 
 
 def write_park_config(mode, max_stages, volume=6, grades=None, times=3, exchange=False,
-                      theater_times=None, theater_exchange=None,
+                      theater_times=None, theater_exchange=None, endless_fail_limit=None,
                       cook_shop=None, cook_food=None, cook_times=None,
                       craft_page=None, craft_item=None, craft_times=None):
     cfg = {"park_mode": mode if mode in ("story", "hard", "hell") else "hard",
@@ -106,8 +107,7 @@ def write_park_config(mode, max_stages, volume=6, grades=None, times=3, exchange
     existing.update(cfg)
     if isinstance(grades, list):
         valid = [g for g in ("SSS", "SS", "S", "A", "B", "C", "D") if g in grades]
-        if valid:
-            existing["kabbalah_grades"] = valid
+        existing["kabbalah_grades"] = valid
     if times is not None:
         existing["kabbalah_times"] = max(1, min(9, int(times)))
     if exchange is not None:
@@ -116,6 +116,8 @@ def write_park_config(mode, max_stages, volume=6, grades=None, times=3, exchange
         existing["theater_times"] = max(1, min(5, int(theater_times)))
     if theater_exchange is not None:
         existing["theater_exchange"] = bool(theater_exchange)
+    if endless_fail_limit is not None:
+        existing["endless_fail_limit"] = max(1, min(9, int(endless_fail_limit)))
     if cook_shop is not None and cook_shop in COOK_MENUS:
         existing["cook_shop"] = cook_shop
         # 换餐厅时若当前食物不属于新菜单则重置为第一种
@@ -143,11 +145,12 @@ def write_park_config(mode, max_stages, volume=6, grades=None, times=3, exchange
         json.dump(existing, f, ensure_ascii=False, indent=4)
     return {"mode": cfg["park_mode"], "max_stages": cfg["park_max_stages"],
             "volume": cfg["story_volume"],
-            "kabbalah_grades": existing.get("kabbalah_grades", ["D"]),
+            "kabbalah_grades": existing.get("kabbalah_grades", []),
             "kabbalah_times": existing.get("kabbalah_times", 3),
             "kabbalah_exchange": existing.get("kabbalah_exchange", False),
             "theater_times": existing.get("theater_times", 1),
             "theater_exchange": existing.get("theater_exchange", True),
+            "endless_fail_limit": existing.get("endless_fail_limit", 3),
             "cook_shop": existing.get("cook_shop", "面包店"),
             "cook_food": existing.get("cook_food", "干面包"),
             "cook_times": existing.get("cook_times", 1),
@@ -171,9 +174,17 @@ def read_daily_order():
 
 
 def write_daily_order(order):
+    """保存日常顺序；保留 config 中其他键（手工/料理/无尽/竞技场等配置）。"""
     os.makedirs(os.path.dirname(DAILY_CONFIG_PATH), exist_ok=True)
+    existing = {}
+    try:
+        with open(DAILY_CONFIG_PATH, "r", encoding="utf-8") as f:
+            existing = json.load(f)
+    except Exception:
+        pass
+    existing["order"] = order
     with open(DAILY_CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump({"order": order}, f, ensure_ascii=False, indent=4)
+        json.dump(existing, f, ensure_ascii=False, indent=4)
 
 SLOT_OPTIONS = [
     (1, "第 1 个（最左）"),
@@ -289,6 +300,7 @@ class Handler(BaseHTTPRequestHandler):
                                         body.get("volume", 6), body.get("grades"),
                                         body.get("kabbalah_times"), body.get("kabbalah_exchange"),
                                         body.get("theater_times"), body.get("theater_exchange"),
+                                        body.get("endless_fail_limit"),
                                         body.get("cook_shop"), body.get("cook_food"),
                                         body.get("cook_times"),
                                         body.get("craft_page"), body.get("craft_item"),

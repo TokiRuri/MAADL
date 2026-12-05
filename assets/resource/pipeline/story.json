@@ -428,6 +428,104 @@
         "count": 10
     },
 
+    // ---- 剧情内约会关卡（2026-12-04 实机：卷七 7-8 / 卷六 6-18）----
+    // 地图节点下方粉红爱心（绿 mask 只保留爱心，节点缩略图背景不同也能命中）
+    "约会_日期节点": {
+        "recognition": "TemplateMatch",
+        "template": "daily/story_date_heart.png",
+        "green_mask": true,
+        "roi": [
+            100,
+            120,
+            1180,
+            540
+        ],
+        "threshold": 0.9
+    },
+
+    // 节点详情页右下「进入约会」按钮
+    "约会_进入按钮": {
+        "recognition": "OCR",
+        "expected": [
+            "进入约会"
+        ],
+        "roi": [
+            850,
+            505,
+            250,
+            100
+        ]
+    },
+
+    // 约会场景左上齿轮（约 50,120）
+    "约会_齿轮": {
+        "recognition": "TemplateMatch",
+        "template": "daily/story_date_gear.png",
+        "green_mask": true,
+        "roi": [
+            25,
+            85,
+            70,
+            70
+        ],
+        "threshold": 0.9
+    },
+
+    // 约会设置面板标题
+    "约会_设置标题": {
+        "recognition": "OCR",
+        "expected": [
+            "游戏设置"
+        ],
+        "roi": [
+            70,
+            75,
+            280,
+            65
+        ]
+    },
+
+    // 三选一选项面板左侧白色箭头（自动选择关闭时手动兜底）
+    "约会_选项": {
+        "recognition": "TemplateMatch",
+        "template": "daily/story_date_choice.png",
+        "roi": [
+            300,
+            130,
+            190,
+            360
+        ],
+        "threshold": 0.85
+    },
+
+    // 约会对话右下 NEXT
+    "约会_NEXT": {
+        "recognition": "OCR",
+        "expected": [
+            "NEXT"
+        ],
+        "roi": [
+            1150,
+            665,
+            135,
+            55
+        ]
+    },
+
+    // 约会结束结算页（COMPLETE + 经验/好感度/心情值/获得物品）
+    "约会_完成": {
+        "recognition": "OCR",
+        "expected": [
+            "COMPLETE"
+        ],
+        "roi": [
+            160,
+            400,
+            320,
+            90
+        ]
+    },
+
     // 右上角模式按钮（显示当前模式：剧情模式/困难模式/地狱模式）
     "推图_模式按钮": {
         "recognition": "OCR",

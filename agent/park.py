@@ -122,10 +122,11 @@ def _log(msg: str):
         pass
 
 
-def _hit(context, image, entry):
-    """复用 pipeline 识别节点，返回 RecognitionDetail（.hit/.box/.text）或 None"""
+def _hit(context, image, entry, pipeline_override=None):
+    """复用 pipeline 识别节点，返回 RecognitionDetail（.hit/.box/.text）或 None；
+    pipeline_override 可临时覆盖 ROI/阈值等节点参数。"""
     try:
-        return context.run_recognition(entry, image)
+        return context.run_recognition(entry, image, pipeline_override=pipeline_override)
     except Exception as e:
         _log(f"识别 {entry} 异常: {e}")
         return None
@@ -162,6 +163,28 @@ def _ocr_int(context, image, entry):
     return int(m.group()) if m else -1
 
 
+def _ability_shortfalls(context, image):
+    """材料面板顶部能力需求（如「魅力 47/90 灵巧 26/90」）。
+
+    返回 [(原文, 当前值, 需求值)]；没有识别到需求行返回 None。
+    任一当前值 < 需求值即表示能力不足，调用方应跳过制作。
+    """
+    detail = _hit(context, image, "约会_能力需求")
+    if detail is None or not getattr(detail, "hit", False):
+        return None
+    texts = []
+    for r in getattr(detail, "all_results", None) or []:
+        texts.append(getattr(r, "text", "") or "")
+    if not texts:
+        texts.append(_dtext(detail))
+    short = []
+    for text in texts:
+        for cur, req in re.findall(r"(\d+)\s*/\s*(\d+)", text):
+            if int(cur) < int(req):
+                short.append((text, int(cur), int(req)))
+    return short
+
+
 def _keys(context, image):
     """剩余翻牌次数：优先读右侧「剩余次数 N/1」，备选顶部钥匙图标数字"""
     detail = _hit(context, image, "乐园_剩余次数")
@@ -193,9 +216,11 @@ def _adb_tap(x, y, delay=3.0):
     """adb input tap 直连通道（11-29：夏拉姆房间内 MaaFW/swipe 长按大量被吞，
     adb tap 在「战斗开始」按钮上实测有效——菜单项/购买/退出确认均改用此通道）"""
     try:
-        subprocess.run([_ADB_PATH, "-s", _ADB_SERIAL, "shell", "input", "tap",
-                        str(int(x)), str(int(y))],
-                       capture_output=True, timeout=10)
+        p = subprocess.run([_ADB_PATH, "-s", _ADB_SERIAL, "shell", "input", "tap",
+                            str(int(x)), str(int(y))],
+                           capture_output=True, timeout=10)
+        if p.returncode != 0:
+            _log(f"adb tap 失败 rc={p.returncode}: {p.stderr[:120]}")
     except Exception as e:
         _log(f"adb tap 异常: {e}")
     time.sleep(delay)
@@ -239,6 +264,41 @@ def _shot(ctrl):
             _log(f"截图异常: {e}")
         time.sleep(1.0)
     return None
+
+
+def _fast_shot():
+    """ADB 原生截图（720p，约 0.3s），供快速战斗监控使用；失败返回 None。
+
+    Maa controller 截图在实机快速循环里约 1.5–2s/帧，会把 0.5s 轮询拖成
+    2.5s；这里改走 adb exec-out screencap，仅取图，不触碰游戏输入。
+    返回 BGR ndarray（与 Maa Recognition 的 argv.image 一致）。
+    """
+    try:
+        p = subprocess.run(
+            [_ADB_PATH, "-s", _ADB_SERIAL, "exec-out", "screencap", "-p"],
+            capture_output=True,
+            timeout=5,
+        )
+        if p.returncode != 0 or len(p.stdout) < 100000:
+            return None
+        import io
+
+        import numpy as np
+        from PIL import Image
+
+        im = Image.open(io.BytesIO(p.stdout)).convert("RGB")
+        return np.array(im)[:, :, ::-1].copy()
+    except Exception as e:
+        _log(f"ADB 快速截图异常: {e}")
+        return None
+
+
+def _fast_or_maa_shot(ctrl):
+    """快速监控取图：ADB 优先，失败回退 Maa controller 截图。"""
+    img = _fast_shot()
+    if img is not None:
+        return img
+    return _shot(ctrl)
 
 
 @AgentServer.custom_action("park_farm_loop")
@@ -628,6 +688,7 @@ class ArenaFight(CustomAction):
             # 战斗内循环：倍速 X2 → 每 10 秒检测一次 → 等待战斗结束
             speed_clicked = False
             battle_rounds = 0
+            idle_rounds = 0   # 连续未见到战斗/结算 UI 的轮数（10s/轮）
             while battle_rounds < ARENA_BATTLE_ROUNDS:
                 battle_rounds += 1
                 img = shot()
@@ -640,6 +701,7 @@ class ArenaFight(CustomAction):
                 if player_info is not None and player_info.hit:
                     _log("误触玩家信息弹窗，点取消")
                     click(858, 538, delay=2.0)
+                    idle_rounds = 0
                     continue
 
                 # 结算页：「战斗结束」艺术字 or 右下「点击屏幕继续」→ 点右下文字区推进（避开助战头像）
@@ -663,17 +725,27 @@ class ArenaFight(CustomAction):
                         click(*AUTO_BUTTON, delay=1.2)
                         click(*AUTO_BUTTON, delay=1.2)
                         speed_clicked = True
+                    idle_rounds = 0
                     time.sleep(10)
                     continue
 
                 # 战斗前剧情对话（偶发）→ 跳过
-                if _hit(context, img, "剧情_战斗前对话跳过") is not None:
-                    skip = _hit(context, img, "剧情_战斗前对话跳过")
-                    if skip is not None and skip.hit:
-                        center = _box_center(skip)
-                        click(*center, delay=1.5)
+                # 注意：run_recognition 只要执行过就返回 detail（未命中 .hit=False），
+                # 旧写法 `_hit(...) is not None` 恒真，会让每轮都 continue 且不睡 10 秒
+                # （2026-12-05 日常：130 轮约 4.5 分钟空转，日志却写“超过 20 分钟”）
+                skip = _hit(context, img, "剧情_战斗前对话跳过")
+                if skip is not None and skip.hit:
+                    center = _box_center(skip)
+                    click(*center, delay=1.5)
+                    idle_rounds = 0
                     continue
 
+                # 连续 2 分钟既无战斗 UI 也无结算/弹窗 → 匹配很可能没真正进入战斗
+                # （2026-12-05 日常：标题瞬时漏判被当成“已离开竞技场”，在竞技场页空转）
+                idle_rounds += 1
+                if idle_rounds >= 12:
+                    _log("竞技场：连续 2 分钟未见战斗/结算界面，判定匹配未成功，结束本场")
+                    return False
                 time.sleep(10)
             else:
                 _log("单把战斗超时（超过 20 分钟），异常结束")
@@ -813,7 +885,8 @@ class ArenaFight(CustomAction):
 
             # 主界面 → 作战中心·活动页签 → 竞技场卡片（2026-11-23 迁移）
             img = shot()
-            if _hit(context, img, "日常_主界面确认") is None:
+            main_ui = _hit(context, img, "日常_主界面确认")
+            if main_ui is None or not main_ui.hit:
                 _log("导航：仍未到主界面，重试")
                 continue
             _log("导航：已在主界面，走活动页签进竞技场")
@@ -852,14 +925,17 @@ DAILY_STEPS = {
     "每日副本": "子流程_每日副本",
     "夏拉姆符石挑战": "子流程_夏拉姆",
     "剧场番外": "子流程_剧场番外",
+    "无尽回廊": "子流程_无尽回廊",
     "约会料理": "子流程_约会料理",
     "约会手工": "子流程_约会手工",
+    "约会兼职": "子流程_约会兼职",
     "剧情推图": "剧情推图循环",
 }
 
 DEFAULT_DAILY_ORDER = [
     "签到", "补给站", "邮件", "联络", "社团", "次元入侵",
     "追猎计划", "特训矩阵", "竞技场", "世界之眼", "魔女日程",
+    "无尽回廊",
 ]
 
 
@@ -873,6 +949,7 @@ def load_daily_config():
         "stage_name": "经验大作战",
         "level": "深渊",
         "times": 1,
+        "endless_fail_limit": 3,
     }
     try:
         with open(_DAILY_CONFIG_PATH, "r", encoding="utf-8") as f:
@@ -883,13 +960,14 @@ def load_daily_config():
         cfg["park_mode"] = data.get("park_mode", "hard")
         cfg["park_max_stages"] = max(1, min(30, int(data.get("park_max_stages", 3))))
         cfg["story_volume"] = max(1, min(22, int(data.get("story_volume", 6))))
-        grades = data.get("kabbalah_grades", ["C", "D"])
+        grades = data.get("kabbalah_grades", [])
         valid = [g for g in ("SSS", "SS", "S", "A", "B", "C", "D") if g in grades] if isinstance(grades, list) else []
-        cfg["kabbalah_grades"] = valid or ["C", "D"]
+        cfg["kabbalah_grades"] = valid
         cfg["kabbalah_times"] = max(1, min(9, int(data.get("kabbalah_times", 3))))
         cfg["kabbalah_exchange"] = bool(data.get("kabbalah_exchange", False))
         cfg["theater_times"] = max(1, min(5, int(data.get("theater_times", 1))))
         cfg["theater_exchange"] = bool(data.get("theater_exchange", True))
+        cfg["endless_fail_limit"] = max(1, min(9, int(data.get("endless_fail_limit", 3))))
         shop = str(data.get("cook_shop", "面包店"))
         cfg["cook_shop"] = shop if shop in ("面包店", "饮品店", "豪华餐厅") else "面包店"
         cfg["cook_food"] = str(data.get("cook_food", "干面包"))
@@ -926,15 +1004,19 @@ class DailyScheduler(CustomAction):
         if ctrl is None:
             return False
 
+        skipped = []
         for step in order:
             entry = DAILY_STEPS.get(step)
             if entry is None:
                 continue
 
-            # 每步前确保回到主界面（含闪退恢复）
+            # 每步前确保回到主界面（含闪退恢复）。
+            # 2026-12-06 起回不去不再整条中止：记日志跳过本步，后续步骤每步还会再试，
+            # 收尾汇总跳过清单（各步都假定从主界面出发，带病执行可能乱点）。
             if not self._ensure_main(context, ctrl):
-                _log("无法回到主界面，调度中止")
-                return False
+                _log(f"无法回到主界面，跳过本步：{step}")
+                skipped.append(step)
+                continue
 
             _log(f"执行日常：{step}")
 
@@ -958,7 +1040,17 @@ class DailyScheduler(CustomAction):
             except Exception as e:
                 _log(f"子流程 {step} 异常: {e}")
 
-        _log("全部日常子流程执行完毕")
+        if skipped:
+            _log(f"全部日常子流程执行完毕（跳过 {len(skipped)} 步：{'、'.join(skipped)}）")
+        else:
+            _log("全部日常子流程执行完毕")
+        # 收尾统一回主界面：最后一步的退出画面不一定是主界面（约会料理/手工/兼职
+        # 停在约会城市，竞技场停在竞技场页）。回不去不影响已完成的日常，只记日志。
+        self._ensure_main(context, ctrl)
+        if _confirm_main_or_return(context, ctrl):
+            _log("日常收尾：已回到主界面")
+        else:
+            _log("日常收尾：未能回到主界面（不影响已完成的日常）")
         return True
 
     def _ensure_main(self, context, ctrl):
@@ -1016,6 +1108,14 @@ def _ensure_main_screen(context, ctrl):
     """模块级主界面保障（各 agent 共用）：游戏启动 + 返回位 + 家园兜底"""
     for attempt in range(3):
         img = _shot(ctrl)
+        # 3.7.6 新周期提示是强模态弹窗（home/back 都会被挡），任务若从该
+        # 弹窗状态启动会卡在退出导航；先选「第 1 层」清掉弹窗再回主界面。
+        if img is not None:
+            cycle = _hit(context, img, "无尽回廊_新周期提示")
+            if cycle is not None and cycle.hit:
+                _log("检测到无尽回廊新周期提示，选择「第 1 层」")
+                _adb_tap(421, 495, 3.0)
+                continue
         main_ui = _hit(context, img, "日常_主界面确认")
         if main_ui is not None and main_ui.hit:
             return True
@@ -1059,7 +1159,37 @@ def _ensure_main_screen(context, ctrl):
             _click(ctrl, *c, 3.0)
         # 未识别到家园图标时不盲点右上角（3.7.4 该位置是房间入口，防误入）
 
-    return _hit(context, _shot(ctrl), "日常_主界面确认") is not None
+    # 2026-12-06：旧写法 `_hit(...) is not None` 恒真（识别未命中也会返回 detail），
+    # 三次尝试都没回到主界面时也报 True；改为真判 .hit，调用方才能拿到真实结论。
+    img = _shot(ctrl)
+    if img is None:
+        return False
+    main_ui = _hit(context, img, "日常_主界面确认")
+    return main_ui is not None and main_ui.hit
+
+
+def _confirm_main_or_return(context, ctrl, rounds=3):
+    """复核确实在主界面，不在就兜底回去，返回最终是否在主界面。
+
+    `_ensure_main_screen` 的返回值已在 2026-12-06 改为真判 .hit；本函数在需要
+    “回主界面并确认”的收尾处再复核一次，不在主界面就点子页面右上角主页按钮
+    （作战中心/地图/约会城市等都有；主界面右上角是设置，所以必须先确认不在
+    主界面再点），再点返回位。"""
+    def at_main():
+        img = _shot(ctrl)
+        if img is None:
+            return False
+        m = _hit(context, img, "日常_主界面确认")
+        return m is not None and m.hit
+
+    for _ in range(rounds):
+        if at_main():
+            return True
+        _click(ctrl, 1230, 25, 2.0)
+        if at_main():
+            return True
+        _click(ctrl, *BACK_POS, 2.0)
+    return at_main()
 
 
 # ---------- 剧情推图循环（困难/剧情模式推图 agent） ----------
@@ -1244,6 +1374,23 @@ class StoryFarmAgent(CustomAction):
         # 4. 推图循环
         stages_done = 0
         map_rounds = 0
+        # 约会节点打完仍留在地图上（可重复），且返回后地图滚动位置会变，
+        # 按坐标去重会重复刷同一节点 → 每轮运行最多尝试一次约会
+        date_done = False
+
+        # 进图先扫约会节点：初始视野停在当前进度附近，约会爱心常在前/后一屏
+        date_box = self._scan_date_node(context, ctrl)
+        if date_box is not None:
+            node_x = int(date_box[0] + date_box[2] / 2)
+            node_y = int(date_box[1] - 57)
+            _log(f"地图扫描发现约会节点 @ ({node_x},{node_y})，进入约会")
+            date_done = True     # 失败也不再重试，避免同一节点反复刷
+            if self._date_flow(context, ctrl, node_x, node_y):
+                stages_done += 1
+                _log(f"第 {stages_done} 关（约会）流程完成")
+            else:
+                _log("约会流程未完成，本轮不再尝试约会")
+
         while stages_done < max_stages and map_rounds < STORY_FARM_ROUNDS:
             map_rounds += 1
             img = shot()
@@ -1273,6 +1420,22 @@ class StoryFarmAgent(CustomAction):
                     _log(f"重导航异常: {e}")
                 continue
 
+            # 约会节点（爱心）优先：进入约会 → 设置 → 连点推进 → 回地图
+            # 爱心打完仍留在地图上（可重复），按本轮位置去重，避免无限刷同一节点
+            date_node = _hit(context, img, "约会_日期节点")
+            if not date_done and date_node is not None and date_node.hit:
+                db = list(date_node.box)
+                node_dx = int(db[0] + db[2] / 2)
+                node_dy = int(db[1] - 57)   # 爱心上沿 -57 ≈ 节点中心（7-8/6-18 实测）
+                date_done = True
+                _log(f"发现约会节点（爱心 @ {int(db[0])},{int(db[1])}），进入约会")
+                if self._date_flow(context, ctrl, node_dx, node_dy):
+                    stages_done += 1
+                    _log(f"第 {stages_done} 关（约会）流程完成")
+                else:
+                    _log("约会流程未完成，本轮不再尝试约会")
+                continue
+
             # 地图页：黑星模板定位未通关节点（黑星三连=未通关标记；
             # 金三星=已通关颜色不同不会匹配；filtered 按 Horizontal 从左到右）
             target = None
@@ -1284,17 +1447,13 @@ class StoryFarmAgent(CustomAction):
                     target = {"box": b, "text": f"黑星@{b[0]},{b[1]}"}
 
             if target is None:
-                _log("可见区无黑星节点，尝试滚动地图")
-                ctrl.post_swipe(1000, 400, 400, 400, 500).wait()
-                time.sleep(2.0)
-                img2 = _shot(ctrl)
-                star2 = _hit(context, img2, "推图_黑星") if img2 is not None else None
-                fr2 = getattr(star2, "filtered_results", None) or [] if (star2 is not None and star2.hit) else []
-                if not fr2:
-                    _log("本卷推图完成（无未通关节点），领取宝箱后返回")
+                _log("可见区无黑星节点，搜索地图其它屏")
+                target = self._search_black_star(context, ctrl, date_done)
+                if target == "date":
+                    continue      # 该屏只有约会爱心，交给下一轮约会处理
+                if target is None:
+                    _log("全图无未通关节点，领取宝箱后返回")
                     return self._finish(context, ctrl)
-                b = list(fr2[0].box)
-                target = {"box": b, "text": f"黑星@{b[0]},{b[1]}"}
 
             # 点击黑星上方约 80px 的关卡节点图标
             bx = target["box"]
@@ -1390,17 +1549,23 @@ class StoryFarmAgent(CustomAction):
         _log("章节列表已到最左端（卷1）")
 
         # 阶段2：向右移动 target-1 卷
+        # 注意：点击偶发被吞（2026-12-05 卷六首跑复现：首步未滚动被误判“到头”），
+        # 未检测到滚动时重试一次，仍不动才判定到头。
         reached = 0
         for _ in range(max(0, target - 1)):
             img = shot()
             if img is None:
                 time.sleep(2.0)
                 continue
-            _click(ctrl, 940, 360, 1.8)
-            img2 = shot()
-            if img2 is None:
-                continue
-            if moved(img, img2):
+            moved_ok = False
+            for _retry in range(2):
+                _click(ctrl, 940, 360, 1.8)
+                img2 = shot()
+                if img2 is not None and moved(img, img2):
+                    moved_ok = True
+                    break
+                time.sleep(0.8)
+            if moved_ok:
                 reached += 1
             else:
                 _log(f"向右第 {reached + 1} 步到头（目标第 {target} 卷超出已开放范围，"
@@ -1546,6 +1711,296 @@ class StoryFarmAgent(CustomAction):
         except Exception:
             return False
 
+    # ---- 剧情约会关卡：爱心节点 → 进入约会 → 设置 → NEXT 推进 → 回地图 ----
+
+    def _scan_date_node(self, context, ctrl, early_swipes=2, late_swipes=3):
+        """进图后寻找约会爱心：当前屏 → 向早期节点拖 2 屏 → 向后期拖 3 屏。
+        实测拖动方向：400→1000 = 看更早节点，1000→400 = 看更晚节点。
+        返回爱心 box 或 None。"""
+
+        def scan():
+            img = _shot(ctrl)
+            if img is None:
+                return None
+            d = _hit(context, img, "约会_日期节点")
+            if d is not None and d.hit:
+                return list(d.box)
+            return None
+
+        b = scan()
+        if b is not None:
+            return b
+        for i in range(early_swipes):
+            ctrl.post_swipe(400, 400, 1000, 400, 500).wait()
+            time.sleep(1.5)
+            b = scan()
+            if b is not None:
+                _log(f"约会扫描：向早期拖 {i + 1} 屏找到爱心")
+                return b
+        for i in range(late_swipes):
+            ctrl.post_swipe(1000, 400, 400, 400, 500).wait()
+            time.sleep(1.5)
+            b = scan()
+            if b is not None:
+                _log(f"约会扫描：向后期拖 {i + 1} 屏找到爱心")
+                return b
+        _log("约会扫描：本卷未见爱心节点")
+        return None
+
+    @staticmethod
+    def _date_toggle_on(img, row_y):
+        """约会设置页开关状态：扫描该行粉色滑块的横坐标。
+        实测 关=滑块左端 x≈1006，开=右端 x≈1080（1280x720）。
+        img 为 BGR ndarray。"""
+        if img is None:
+            return False
+        try:
+            import numpy as _np
+            reg = img[row_y - 28:row_y + 28, 950:1130]
+            if reg.size == 0:
+                return False
+            b = reg[:, :, 0].astype("int32")
+            g = reg[:, :, 1].astype("int32")
+            r = reg[:, :, 2].astype("int32")
+            mask = (r > 180) & (r - g > 90) & (r - b > 60)
+            ys, xs = _np.nonzero(mask)
+            if len(xs) < 200:
+                return False
+            return float(xs.mean()) + 950 > 1045
+        except Exception:
+            return False
+
+    @staticmethod
+    def _date_skip_on(img):
+        """右下 `>>` 持续快进（SKIP）开关状态：白色实心六边形=开，深色=关。
+        实测 ROI(1015,535,35,35) 内亮度>180 像素占比：开 0.57–0.59 / 关 0.25–0.37。
+        注意这是全局开关，会跨约会保持；已开时再点一次会关掉。"""
+        if img is None:
+            return False
+        try:
+            import numpy as _np
+            reg = img[535:570, 1015:1050]
+            if reg.size == 0:
+                return False
+            return float((reg.mean(axis=2) > 180).mean()) > 0.47
+        except Exception:
+            return False
+
+    def _date_flow(self, context, ctrl, node_x, node_y):
+        """剧情约会节点全流程。返回 True=约会结束已回地图；False=中断。
+        实测（3.7.6，卷七 7-8 / 卷六 6-18）：
+        节点爱心下方的爱心上沿 -57 ≈ 节点中心；详情「进入约会」(975,550)；
+        场景左上齿轮 (50,120) → 「约会」页签 (175,170)；
+        文本速度滑条最右 (1073,183)；CG跳过 292 / 自动选择 393，开=滑块右端；
+        「保存设置」(1105,600)；
+        **右下 `>>`(1040,556) 是全局持续快进（SKIP）开关**：白色实心六边形=开，
+        深色=关；开着时对话自动推进、选项停 2 秒自动选第一项；再点一次会关。
+        流程：先关 SKIP 让对话停住（否则选项倒计时吞齿轮点击）→ 设置 → 再开 SKIP；
+        结束出现 **COMPLETE 结算页**（经验/好感度/心情值/获得物品），点一下回地图。"""
+
+        def click(x, y, delay=1.5):
+            _click(ctrl, x, y, delay)
+
+        def shot():
+            img = _fast_shot()
+            if img is not None:
+                return img
+            return _shot(ctrl)
+
+        # 1. 点节点 → 详情 → 进入约会
+        _log(f"约会：点击节点 @ ({node_x},{node_y})")
+        click(node_x, node_y, 2.0)
+        img = shot()
+        btn = _hit(context, img, "约会_进入按钮")
+        if btn is None or not btn.hit:
+            time.sleep(1.5)
+            img = shot()
+            btn = _hit(context, img, "约会_进入按钮")
+        if btn is None or not btn.hit:
+            _log("约会：详情页无「进入约会」按钮，可能不是约会节点")
+            click(1022, 155, 1.2)   # X 关详情
+            return False
+        c = _box_center(btn)
+        _log(f"约会：点击「进入约会」@ {c}")
+        click(*c, 4.0)
+
+        # 2. 等约会场景（左上齿轮 / 右下 NEXT）
+        scene = False
+        for _ in range(6):
+            img = shot()
+            if img is not None:
+                g = _hit(context, img, "约会_齿轮")
+                n = _hit(context, img, "约会_NEXT")
+                if (g is not None and g.hit) or (n is not None and n.hit):
+                    scene = True
+                    break
+            time.sleep(1.5)
+        if not scene:
+            _log("约会：未识别到约会场景（齿轮/NEXT）")
+            return False
+        _log("约会：已进入场景，打开设置")
+
+        # 3. 设置：先关掉持续快进让对话停住（SKIP 开着时选项倒计时会吞掉齿轮点击）
+        #    再打开齿轮 → 文本速度拉满 + CG跳过/自动选择打开 → 保存
+        skip_on = self._date_skip_on(shot())
+        for _ in range(8):
+            if not skip_on:
+                break
+            _adb_tap(1040, 556, 1.2)   # 已开时再点一次 = 关
+            skip_on = self._date_skip_on(shot())
+        if skip_on:
+            _log("约会：持续快进未能关闭，设置可能被选项倒计时阻塞")
+        else:
+            _log("约会：已关闭持续快进，打开设置")
+
+        settings_ok = False
+        for _attempt in range(3):
+            click(50, 120, 1.5)
+            for _wait in range(4):
+                img = shot()
+                title = _hit(context, img, "约会_设置标题")
+                if title is not None and title.hit:
+                    settings_ok = True
+                    break
+                time.sleep(1.0)
+            if settings_ok:
+                break
+            _log(f"约会设置：第 {_attempt + 1} 次未打开，重试齿轮")
+        if settings_ok:
+            click(175, 170, 0.6)    # 确保「约会」页签
+            click(1073, 183, 0.4)   # 文本显示速度拉满
+            for row_y, label in ((292, "CG跳过"), (393, "自动选择")):
+                img = shot()
+                on = self._date_toggle_on(img, row_y)
+                if not on:
+                    click(1080, row_y, 0.5)
+                    img = shot()
+                    on = self._date_toggle_on(img, row_y)
+                    if not on:      # 第一次可能点在滑块边沿，再点一次
+                        click(1080, row_y, 0.5)
+                        img = shot()
+                        on = self._date_toggle_on(img, row_y)
+                _log(f"约会设置：{label} = {'开' if on else '未确认'}")
+            click(1105, 600, 1.5)   # 保存设置
+            img = shot()
+            still = _hit(context, img, "约会_设置标题")
+            if still is not None and still.hit:
+                _log("约会设置：保存后仍停留，点 X 关闭")
+                click(1170, 100, 1.2)
+        else:
+            _log("约会设置：多次尝试未打开，直接快进（选项手动兜底）")
+
+        # 4. 重新打开持续快进（已开则不再点，避免关掉），然后等 COMPLETE/地图
+        for _ in range(3):
+            if self._date_skip_on(shot()):
+                _log("约会：持续快进已开启")
+                break
+            _adb_tap(1040, 556, 1.2)
+        else:
+            _log("约会：持续快进未能开启，改用 NEXT/选项兜底推进")
+
+        rounds = 0
+        while rounds < 60:
+            rounds += 1
+            img = shot()
+            if img is None:
+                time.sleep(1.0)
+                continue
+            map_page = _hit(context, img, "推图_地图标题")
+            if map_page is not None and map_page.hit:
+                _log(f"约会：已回到地图（第 {rounds} 轮）")
+                return True
+            done = _hit(context, img, "约会_完成")
+            if done is not None and done.hit:
+                _log("约会：COMPLETE 结算页，点击继续")
+                _adb_tap(640, 600, 2.0)
+                continue
+            st = _hit(context, img, "约会_设置标题")
+            if st is not None and st.hit:
+                click(1105, 600, 1.2)
+                continue
+            ch = _hit(context, img, "约会_选项")
+            if ch is not None and ch.hit:
+                cb = list(ch.box)
+                tx, ty = 640, int(cb[1] + cb[3] / 2)
+                _log(f"约会：选项停留，选择该行 @ ({tx},{ty})")
+                _adb_tap(tx, ty, 1.2)
+                continue
+            if not self._date_skip_on(img):
+                _adb_tap(1040, 556, 1.0)
+                continue
+            time.sleep(1.0)
+        _log("约会：快进超时（未回地图）")
+        return False
+
+    def _search_black_star(self, context, ctrl, date_done, max_swipes=5):
+        """当前屏无黑星时全图搜索未通关节点：先向早期节点拖（右拖）到边，
+        再向晚期节点拖（左拖）覆盖全图；每屏检查黑星与约会爱心。
+        返回：{"box","text"}=黑星目标；"date"=该屏只有约会爱心；None=全图无未通关。
+        用于修复：地图初始/扫描后停在清空区域时只滚一屏就误判“本卷完成”
+        （2026-12-05 困难卷六复现：实际 6-6/6-7 有黑星）。"""
+
+        def shot():
+            return _shot(ctrl)
+
+        def sig(img):
+            import numpy as _np
+            a = img[160:620, 340:1040, :3].astype("float32").mean(axis=2)
+            h, w = a.shape
+            ys = _np.linspace(0, h - 1, 48).astype(int)
+            xs = _np.linspace(0, w - 1, 48).astype(int)
+            return a[_np.ix_(ys, xs)]
+
+        def moved(a, b):
+            import numpy as _np
+            return float(_np.abs(sig(b) - sig(a)).mean()) > 5.0
+
+        def find(img):
+            if img is None:
+                return None, False
+            star = _hit(context, img, "推图_黑星")
+            if star is not None and star.hit:
+                fr = getattr(star, "filtered_results", None) or []
+                if fr:
+                    b = list(fr[0].box)
+                    return {"box": b, "text": f"黑星@{b[0]},{b[1]}"}, False
+            d = _hit(context, img, "约会_日期节点")
+            if d is not None and d.hit and not date_done:
+                return None, True
+            return None, False
+
+        # 向早期节点（右拖）到边
+        for _ in range(max_swipes):
+            before = shot()
+            ctrl.post_swipe(400, 400, 1000, 400, 500).wait()
+            time.sleep(1.5)
+            after = shot()
+            target, date_only = find(after)
+            if target is not None:
+                _log(f"搜索到黑星 {target['text']}（向早期）")
+                return target
+            if date_only:
+                return "date"
+            if before is not None and after is not None and not moved(before, after):
+                break   # 已到地图左边缘
+
+        # 向晚期节点（左拖）覆盖全图
+        for _ in range(max_swipes * 2):
+            before = shot()
+            ctrl.post_swipe(1000, 400, 400, 400, 500).wait()
+            time.sleep(1.5)
+            after = shot()
+            target, date_only = find(after)
+            if target is not None:
+                _log(f"搜索到黑星 {target['text']}（向晚期）")
+                return target
+            if date_only:
+                return "date"
+            if before is not None and after is not None and not moved(before, after):
+                break   # 已到地图右边缘
+
+        return None
+
     # ---- 战斗循环：等待战斗结束回到地图页 ----
 
     def _battle_until_map(self, context, ctrl, max_rounds=70):
@@ -1607,6 +2062,20 @@ class StoryFarmAgent(CustomAction):
         # 回主界面
         if not _ensure_main_screen(context, ctrl):
             return False
+        # 收尾强校验：_ensure_main_screen 偶发在作战中心/地图误判成功
+        # （2026-12-05 困难卷六两次复现：日志“收尾完成”但停在作战中心）。
+        # 不在主界面就点右上主页（地图/作战中心均有）→ 再点返回位，最多 3 轮。
+        for _ in range(3):
+            img = shot()
+            m = _hit(context, img, "日常_主界面确认")
+            if m is not None and m.hit:
+                break
+            _click(ctrl, 1230, 25, 2.0)
+            img = shot()
+            m = _hit(context, img, "日常_主界面确认")
+            if m is not None and m.hit:
+                break
+            click(*BACK_POS, 2.0)
         _log("剧情推图收尾完成")
         return True
 
@@ -1875,7 +2344,10 @@ class SpiritTrial(CustomAction):
             return True
         time.sleep(2)
 
-        wins = 0
+        # 注意：_battle_one 返回 True 只表示“回到试炼页”，输了也会返回 True；
+        # 旧代码把它当胜场，15 轮内反复打同一个打不过的对手（2026-12-05 日常复现：
+        # 10 次全败、体力不扣、第三对手始终未勾选）。改为最多尝试 3 场（对应 3 个对手）。
+        attempts = 0
         rounds = 0
         while rounds < 15:
             rounds += 1
@@ -1933,8 +2405,10 @@ class SpiritTrial(CustomAction):
                     _ensure_main_screen(context, ctrl)
                     return False
                 if ok:
-                    wins += 1
-                    _log(f"精灵试炼进度 {wins}/3")
+                    attempts += 1
+                    _log(f"精灵试炼：第 {attempts}/3 场结束（胜负看左侧勾选）")
+                    if attempts >= 3:
+                        break
                 continue
 
             time.sleep(3.0)
@@ -1975,7 +2449,7 @@ class SpiritTrial(CustomAction):
                         break
 
         _ensure_main_screen(context, ctrl)
-        _log(f"精灵试炼结束（胜 {wins} 场）")
+        _log(f"精灵试炼结束（尝试 {attempts} 场）")
         return True
 
     def _handle_transient(self, context, ctrl, img):
@@ -2061,13 +2535,16 @@ class KabbalahTrial(CustomAction):
     # 符石挑战战斗技能位（11-30 录屏校准：右下技能群；旧坐标点场景=走路）
     SKILLS = [(745, 655), (880, 645), (1040, 650), (930, 565), (1045, 450)]
     SPECIAL = (1040, 325)   # 金圈特殊技
+    DODGE = (1170, 542)     # 闪避键：不要点击，会打断技能（用户 2026-12-01 实机标注）
     GRADE_TEMPLATES = {
+        "SSS": "夏拉姆_等级SSS",
+        "SS": "夏拉姆_等级SS",
         "S": "夏拉姆_等级S",
         "A": "夏拉姆_等级A",
         "B": "夏拉姆_等级B",
         "C": "夏拉姆_等级C",
         "D": "夏拉姆_等级D",
-    }   # SS/SSS 暂无模板素材
+    }   # SS/SSS 模板 2026-12-04 补齐
     GRADE_ORDER = ["SSS", "SS", "S", "A", "B", "C", "D"]
 
     def run(self, context, argv) -> bool:
@@ -2075,10 +2552,13 @@ class KabbalahTrial(CustomAction):
         grades = cfg["kabbalah_grades"]
         times = cfg["kabbalah_times"]
         exchange_on = cfg["kabbalah_exchange"]
+        if not grades:
+            _log("夏拉姆：玩家未选择等级，跳过（继续下一流程）")
+            return True
         usable = [g for g in self.GRADE_ORDER if g in grades and g in self.GRADE_TEMPLATES]
         _log(f"夏拉姆符石挑战：等级 {usable}（请求 {grades}）· 次数 {times} · 兑换 {'开' if exchange_on else '关'}")
         if not usable:
-            _log("配置的等级均无模板素材（仅有 S/A/B/D），结束")
+            _log(f"夏拉姆：所选等级 {grades} 无对应模板素材（支持 S/A/B/C/D），跳过")
             return True
 
         ctrl = context.tasker.controller
@@ -2100,12 +2580,17 @@ class KabbalahTrial(CustomAction):
                 break
             got = self._challenge_grade(context, ctrl, grade, times - wins)
             wins += got
-            _log(f"夏拉姆战绩：{wins}/{times}（{grade} 级 +{got}）")
-            if got < 0:
+            outcome = getattr(self, "last_outcome", "unknown")
+            _log(f"夏拉姆战绩：{wins}/{times}（{grade} 级 +{got}，{outcome}）")
+            # 打输了按玩家选择的难度结束；不再自动降级到下一等级。
+            if outcome in ("failed", "fatal") or got < 0:
                 break
 
-        # 4. 夏拉姆任务领奖
-        self._claim_tasks(context, ctrl)
+        # 4. 夏拉姆任务领奖（只有胜利过才进入领取，避免全败时在任务页卡住）
+        if wins > 0:
+            self._claim_tasks(context, ctrl)
+        else:
+            _log("夏拉姆无胜利，跳过任务领取")
 
         # 5. 钥石兑换（聚灵开启，开关控制）
         if exchange_on:
@@ -2119,14 +2604,32 @@ class KabbalahTrial(CustomAction):
 
     # ---- 导航 ----
 
-    def _in_room(self, context, ctrl):
-        img = _shot(ctrl)
+    def _in_room(self, context, ctrl, img=None):
+        if img is None:
+            img = _shot(ctrl)
         if img is None:
             return False
         d = _hit(context, img, "夏拉姆_菜单按钮")
         if d is not None and d.hit:
             return True
-        # 兜底：OCR 拾荒者《淘宝达人》标签（视角变化不影响 UI 浮层文字）
+        # 兜底1：OCR 拾荒者《淘宝达人》标签（视角变化不影响 UI 浮层文字）
+        d2 = _hit(context, img, "夏拉姆_房间特征")
+        if d2 is not None and d2.hit:
+            return True
+        # 兜底2：3.7.5 视角漂移时拾荒者标签可能出画，但右上「房间」按钮仍在
+        d3 = _hit(context, img, "夏拉姆_房间特征", {
+            "夏拉姆_房间特征": {"expected": ["房间"], "roi": [1080, 80, 180, 100]}
+        })
+        return d3 is not None and d3.hit
+
+    def _room_view_ok(self, context, img):
+        """视角正常：兔子头模板或拾荒者标签至少命中一个；
+        仅右上「房间」按钮命中说明是 3.7.5 视角漂移后的房间。"""
+        if img is None:
+            return False
+        d = _hit(context, img, "夏拉姆_菜单按钮")
+        if d is not None and d.hit:
+            return True
         d2 = _hit(context, img, "夏拉姆_房间特征")
         return d2 is not None and d2.hit
 
@@ -2143,10 +2646,9 @@ class KabbalahTrial(CustomAction):
 
     def _enter_room(self, context, ctrl):
         if self._in_room(context, ctrl):
-            # 视角验证：兔子头模板不命中=视角被拖歪（固定坐标全失效），退出重进
+            # 视角验证：兔子头模板/拾荒者标签至少命中一个才算正常
             img = _shot(ctrl)
-            v = _hit(context, img, "夏拉姆_菜单按钮") if img is not None else None
-            if v is not None and v.hit:
+            if self._room_view_ok(context, img):
                 _log("已在夏拉姆房间（视角正常）")
                 return True
             _log("在房间但视角漂移，退出重进复位")
@@ -2170,8 +2672,7 @@ class KabbalahTrial(CustomAction):
             for _ in range(3):
                 if self._in_room(context, ctrl):
                     img = _shot(ctrl)
-                    v = _hit(context, img, "夏拉姆_菜单按钮") if img is not None else None
-                    if v is not None and v.hit:
+                    if self._room_view_ok(context, img):
                         _log("已进入夏拉姆房间（视角正常）")
                         return True
                     _log("进入房间但视角漂移，退出重进")
@@ -2219,9 +2720,9 @@ class KabbalahTrial(CustomAction):
     # ---- 拾荒者商店：买每日免费符石 ----
 
     def _buy_stone_packs(self, context, ctrl, count=1):
-        """付费购买「初级挑战礼包」（200钻=300晶石+随机D-B级符石）count 个。
-        返回成功购买个数。注意礼包标题是艺术字 OCR 读不出——页签用
-        「补给」标题验证，购买按钮固定坐标 (257,625)。"""
+        """付费购买挑战礼包，仅允许 200/300 钻档（用户 2026-12-01 限制）。
+        200 档按钮 (258,625)，300 档 (483,625)；500/800/1200 档一律不点。
+        返回成功购买个数。礼包标题是艺术字 OCR 读不出，页签用「补给」标题验证。"""
         if not self._menu_item(context, ctrl, 500, wait=3.0):   # 拾荒者商店
             return 0
         time.sleep(1.5)
@@ -2240,26 +2741,35 @@ class KabbalahTrial(CustomAction):
             self._back_to_room(context, ctrl)
             return 0
         bought = 0
+        pack_buttons = [(200, 258), (300, 483)]   # 只允许这两档
         for _ in range(count):
-            _adb_tap(257, 625, 3.0)   # 礼包卡片下方购买按钮
-            img = _shot(ctrl)
-            conf = _hit(context, img, "夏拉姆_购买确认") if img is not None else None
-            if conf is None or not conf.hit:
-                _log("购买确认未出现（今日次数用完/钻石不足），停止补买")
+            ok = False
+            for price, x in pack_buttons:
+                _adb_tap(x, 625, 3.0)   # 礼包卡片下方购买按钮
+                img = _shot(ctrl)
+                conf = _hit(context, img, "夏拉姆_购买确认") if img is not None else None
+                if conf is None or not conf.hit:
+                    _log(f"{price} 钻档购买确认未出现")
+                    continue
+                cb = list(conf.box)
+                _adb_tap(cb[0] + cb[2] / 2, cb[1] + cb[3] / 2, 3.0)
+                bought += 1
+                ok = True
+                _log(f"购买 {price} 钻挑战礼包")
+                # 关闭「获得物品」弹窗（不关符石不入包）
+                for _ in range(3):
+                    img2 = _shot(ctrl)
+                    g = _hit(context, img2, "世界之眼_获得物品关闭") if img2 is not None else None
+                    if g is not None and g.hit:
+                        _click(ctrl, 640, 550, 2.5)
+                        break
+                    time.sleep(1.2)
+                time.sleep(1.0)
                 break
-            cb = list(conf.box)
-            _adb_tap(cb[0] + cb[2] / 2, cb[1] + cb[3] / 2, 3.0)
-            bought += 1
-            # 关闭「获得物品」弹窗（不关符石不入包）
-            for _ in range(3):
-                img2 = _shot(ctrl)
-                g = _hit(context, img2, "世界之眼_获得物品关闭") if img2 is not None else None
-                if g is not None and g.hit:
-                    _click(ctrl, 640, 550, 2.5)
-                    break
-                time.sleep(1.2)
-            time.sleep(1.0)
-        _log(f"购买初级挑战礼包 {bought}/{count} 个")
+            if not ok:
+                _log("200/300 档均不可用，停止购买（不买 500+）")
+                break
+        _log(f"挑战礼包购买 {bought}/{count} 个（限 200/300 档）")
         self._back_to_room(context, ctrl)
         return bought
 
@@ -2287,9 +2797,8 @@ class KabbalahTrial(CustomAction):
         img = _shot(ctrl)
         free = _hit(context, img, "夏拉姆_商店免费符石") if img is not None else None
         if free is None or not free.hit:
-            _log("无免费符石，付费购买初级挑战礼包（200钻）")
+            _log("无免费符石，暂不预买；开战弹回/缺符石时再买 200/300 档")
             self._back_to_room(context, ctrl)
-            self._buy_stone_packs(context, ctrl, 1)
             return
         b = list(free.box)
         cx = int(b[0] + b[2] / 2)
@@ -2314,55 +2823,198 @@ class KabbalahTrial(CustomAction):
                 _click(ctrl, 55, 35, 2.0)
                 break
             time.sleep(1.2)
-        _log("免费符石购买完成" if confirmed else "免费符石已领过（按钮灰色），转付费补货")
+        _log("免费符石购买完成" if confirmed else "免费符石已领过/未成功，暂不预买；缺符石弹回时再买 200/300 档")
         self._back_to_room(context, ctrl)
-        if not confirmed:
-            self._buy_stone_packs(context, ctrl, 1)   # 免费已领 → 付费保证有票
 
     def _back_to_room(self, context, ctrl):
-        """左上返回回房间并确认（11-29 加固：点击被吞时加长按压多轮重试）"""
+        """左上返回回房间并确认；若视角漂移则退出重进复位。"""
         for _ in range(5):
             if self._in_room(context, ctrl):
-                return True
+                img = _shot(ctrl)
+                if self._room_view_ok(context, img):
+                    return True
+                _log("房间视角漂移，退出重进复位")
+                return self._enter_room(context, ctrl)
             _click_hold(ctrl, 55, 35, 600, 2.5)
         return self._in_room(context, ctrl)
+
+    def _ensure_challenge_list(self, context, ctrl):
+        """确保位于符石挑战列表。3.7.5 实测：胜利结算后回 3D 房间而非列表；
+        列表已在则直接返回，房间则重开兔子菜单进入列表；结算页还有 MVP/奖励页，
+        未到列表/房间时点「继续」推进。"""
+        for _ in range(6):
+            img = _shot(ctrl)
+            if img is not None:
+                t = _hit(context, img, "夏拉姆_挑战页标题")
+                if t is not None and t.hit:
+                    return True
+            if self._in_room(context, ctrl):
+                _log("胜利后回到 3D 房间，重新进入符石挑战列表")
+                if self._menu_item(context, ctrl, 375, wait=3.5):
+                    time.sleep(1.5)
+                    continue
+            else:
+                _log("胜利结算页未到列表/房间，点击继续")
+                _click(ctrl, 1150, 710, 2.0)
+            time.sleep(1.0)
+        img = _shot(ctrl)
+        t = _hit(context, img, "夏拉姆_挑战页标题") if img is not None else None
+        return t is not None and t.hit
 
     # ---- 符石挑战 ----
 
     def _challenge_grade(self, context, ctrl, grade, remaining):
         """挑战指定等级最多 remaining 次；返回成功场数（-1=致命）。
         11-30 重构：弹回（缺对应等级符石）→ 补买礼包 → 回列表重新锁卡再战；
-        真打输 → 换下一等级。全程无递归。"""
+        真打输 → 设置 last_outcome=failed，由上层停止，不再自动降级。
+        全程无递归。"""
+        self.last_outcome = "unknown"
         tpl = self.GRADE_TEMPLATES[grade]
 
-        def lock_centered():
-            """大滑重置到列表最左端点，再向右扫到目标卡居中；True=已锁定居中"""
-            for _ in range(2):
-                ctrl.post_swipe(1100, 360, 200, 360, 800).wait()
-                time.sleep(2.0)
-            for _step in range(16):
+        locked = {"center": None}
+        wide_roi = [200, 380, 960, 240]
+
+        def named_card(tokens):
+            """按卡名 OCR 找到目标 B 卡，先滑动居中再点击，避免侧边卡位移点错。"""
+            def find():
                 img = _shot(ctrl)
-                if img is not None:
-                    d = _hit(context, img, tpl)
-                    if d is not None and d.hit:
-                        b = list(d.box)
-                        cx = b[0] + b[2] / 2
-                        if 470 <= cx <= 700:
-                            return True
-                        _log(f"{grade} 卡在 x={cx:.0f}，点击使其居中")
-                        _click_hold(ctrl, cx, b[1] + b[3] / 2, 350, 3.0)
+                if img is None:
+                    return None
+                d = context.run_recognition("活动_卡片名称", img)
+                for r in (getattr(d, "all_results", None) or []):
+                    text = getattr(r, "text", "") or ""
+                    box = getattr(r, "box", None)
+                    if not box or not any(tok in text for tok in tokens):
                         continue
-                _click_hold(ctrl, 940, 450, 350, 1.4)   # 点右邻卡滚动
+                    cx = box[0] + box[2] / 2
+                    if 200 <= cx <= 1050:
+                        return (text, cx)
+                return None
+
+            found = find()
+            if found is None:
+                for _ in range(6):
+                    ctrl.post_swipe(250, 500, 1050, 500, 350).wait()
+                    time.sleep(1.0)
+                    found = find()
+                    if found is not None:
+                        break
+                if found is None:
+                    for _ in range(12):
+                        ctrl.post_swipe(1050, 500, 250, 500, 350).wait()
+                        time.sleep(1.0)
+                        found = find()
+                        if found is not None:
+                            break
+            if found is None:
+                return False
+
+            # 目标名 x 进入 470–780 后再复验一次；侧边卡先滑动居中，避免点错邻卡
+            for _ in range(5):
+                text, cx = found
+                if 470 <= cx <= 780:
+                    time.sleep(1.2)   # 等列表吸附稳定
+                    again = find()
+                    if again is not None:
+                        text, cx = again
+                    if 430 <= cx <= 820:
+                        locked["center"] = (cx, 520)
+                        _log(f"按卡名居中锁定 {text} @ x={cx:.0f}")
+                        return True
+                if cx < 470:
+                    ctrl.post_swipe(250, 500, 1050, 500, 300).wait()
+                else:
+                    ctrl.post_swipe(1050, 500, 250, 500, 300).wait()
                 time.sleep(1.0)
+                found = find()
+                if found is None:
+                    return False
             return False
+
+        def lock_centered():
+            """在横向卡片列表中找到目标等级卡；3.7.5 点击任意卡会直接进组队设置，
+            不能再用「点右邻卡滚动」。宽 ROI 允许点侧边卡，并记录检测框中心。"""
+            def check():
+                img = _shot(ctrl)
+                if img is None:
+                    return False
+                d = _hit(context, img, tpl, {tpl: {"roi": wide_roi}})
+                if d is None or not d.hit:
+                    return False
+                b = list(d.box)
+
+                # 3.7.6 实测：D 模板在 B 卡上可得 0.814（>0.8 阈值），会把 B 卡
+                # 当 D 卡打。目标等级必须是同一张卡上所有等级模板的最高分，
+                # 否则视为误匹配。其他模板 ROI 限制在目标卡框附近（外扩 30px），
+                # 以覆盖完整徽章区域，避免 SS 模板只匹配 SSS 的两个 S。
+                pad = 30
+                gx = max(0, int(b[0]) - pad)
+                gy = max(0, int(b[1]) - pad)
+                gw = min(int(b[2]) + 2 * pad, img.shape[1] - gx)
+                gh = min(int(b[3]) + 2 * pad, img.shape[0] - gy)
+                grade_roi = [gx, gy, gw, gh]
+                def score_of(detail):
+                    if detail is None:
+                        return 0.0
+                    best = getattr(detail, "best_result", None)
+                    s = getattr(best, "score", None) if best is not None else None
+                    if s is not None:
+                        return float(s)
+                    vals = [getattr(r, "score", 0.0)
+                            for r in (getattr(detail, "all_results", None) or [])]
+                    return float(max(vals)) if vals else 0.0
+
+                target_score = score_of(d)
+                best_other = (0.0, None)
+                for other_grade, other_tpl in self.GRADE_TEMPLATES.items():
+                    if other_grade == grade:
+                        continue
+                    od = _hit(context, img, other_tpl, {other_tpl: {"roi": grade_roi}})
+                    os_ = score_of(od)
+                    if os_ > best_other[0]:
+                        best_other = (os_, other_grade)
+                if best_other[0] > target_score + 0.02:
+                    _log(f"夏拉姆：{grade} 模板疑似误匹配（{target_score:.3f} < "
+                         f"{best_other[1]} {best_other[0]:.3f}），跳过该帧")
+                    return False
+
+                cx = b[0] + b[2] / 2
+                cy = b[1] + b[3] / 2
+                if 200 <= cx <= 1050:
+                    locked["center"] = (cx, cy)
+                    return True
+                return False
+
+            if check():
+                return True
+            # 先向左扫到列表左端，再向右扫；y=500 是实测可拖动的卡片下半区
+            for _ in range(6):
+                ctrl.post_swipe(250, 500, 1050, 500, 350).wait()
+                time.sleep(1.2)
+                if check():
+                    return True
+            for _ in range(12):
+                ctrl.post_swipe(1050, 500, 250, 500, 350).wait()
+                time.sleep(1.2)
+                if check():
+                    return True
+            return False
+
+        def find_card():
+            if grade == "B" and named_card(["夜刀神", "十香"]):
+                return True
+            if grade == "B":
+                _log("未找到夜刀神十香 B 卡，回退任意 B 卡")
+            return lock_centered()
 
         if not self._menu_item(context, ctrl, 375, wait=3.5):   # 符石挑战列表
             return 0
-        if not lock_centered():
-            _log(f"{grade} 级卡片未找到/未能居中，跳过")
+        if not find_card():
+            _log(f"{grade} 级卡片未找到，跳过")
+            self.last_outcome = "no_card"
             self._back_to_room(context, ctrl)
             return 0
-        _log(f"{grade} 级卡片已锁定居中，开始挑战")
+        _log(f"{grade} 级卡片已找到 @ {locked['center']}，开始挑战")
 
         wins = 0
         retry_bought = 0
@@ -2372,21 +3024,26 @@ class KabbalahTrial(CustomAction):
 
         while attempts < max_attempts and wins < remaining:
             attempts += 1
-            # 复验居中卡等级（防点错邻卡）
+            # 复验目标等级卡（宽 ROI，允许侧边卡）
             img = _shot(ctrl)
             ok = False
             if img is not None:
-                d = _hit(context, img, tpl)
+                d = _hit(context, img, tpl, {tpl: {"roi": wide_roi}})
                 if d is not None and d.hit:
                     b = list(d.box)
-                    ok = 470 <= (b[0] + b[2] / 2) <= 700
+                    cx = b[0] + b[2] / 2
+                    cy = b[1] + b[3] / 2
+                    if 200 <= cx <= 1050:
+                        ok = True
+                        locked["center"] = (cx, cy)
             if not ok:
-                _log(f"居中卡非 {grade} 级，重新锁卡")
-                if not lock_centered():
+                _log(f"{grade} 级卡不在可点击范围，重新扫描")
+                if not find_card():
                     _log("重新锁卡失败，结束本等级")
                     break
 
-            _click_hold(ctrl, 545, 520, 600, 2.5)   # 点居中字母 → 组队设置
+            cx, cy = locked["center"] or (545, 520)
+            _click_hold(ctrl, cx, cy, 600, 2.5)   # 点目标卡字母 → 组队设置
             img = _shot(ctrl)
             if img is None:
                 continue
@@ -2416,37 +3073,51 @@ class KabbalahTrial(CustomAction):
                     _log("界面状态未知，结束本等级")
                     self._back_to_room(context, ctrl)
                     return wins
-                _click_hold(ctrl, 545, 520, 600, 2.5)
+                cx, cy = locked["center"] or (545, 520)
+                _click_hold(ctrl, cx, cy, 600, 2.5)
                 continue
 
-            # 联机·房间页右下「战斗开始」→ 精灵选择弹窗（必须处理！）→ 倒计时 → 介绍页 → 战斗
+            # 联机·房间页右下「战斗开始」→ 精灵选择弹窗 → 快速轮询战斗 HUD/介绍页
             started = False
             for _ in range(3):
                 img = _shot(ctrl)
+                if img is not None and self._in_room(context, ctrl, img):
+                    _log("已弹回 3D 房间（缺对应等级符石）")
+                    break
                 st = _hit(context, img, "夏拉姆_战斗开始") if img is not None else None
-                if st is None or not st.hit:
-                    _log("战斗开始按钮消失（已转场）")
-                    started = True
+                if st is not None and st.hit:
+                    _log("点联机·房间「战斗开始」（adb 长按 1187,680）")
+                    _adb_hold(1187, 680, 600, 1.5)   # 真长按触发精灵选择弹窗
+                    sel = wait_hit(context, ctrl, "夏拉姆_精灵选择弹窗", 3)
+                    if sel is not None:
+                        _log("精灵选择弹窗出现，点「当前已选」")
+                        ok_btn = wait_hit(context, ctrl, "夏拉姆_当前已选", 3)
+                        if ok_btn is not None:
+                            ob2 = _box_center(ok_btn)
+                            _adb_hold(ob2[0], ob2[1], 400, 1.0)
+                        else:
+                            _adb_hold(1107, 605, 400, 1.0)   # 兜底坐标
+                # 快速轮询：HUD/倒计时/介绍页出现即交给 _fight_loop，不再空等 5-8 秒
+                for _ in range(10):
+                    img2 = _shot(ctrl)
+                    if img2 is None:
+                        time.sleep(0.5)
+                        continue
+                    hud = _hit(context, img2, "夏拉姆_战斗HUD")
+                    fight = _hit(context, img2, "夏拉姆_战斗中")
+                    intro = _hit(context, img2, "夏拉姆_介绍页提示")
+                    if ((hud is not None and hud.hit) or (fight is not None and fight.hit)
+                            or (intro is not None and intro.hit)):
+                        started = True
+                        break
+                    if self._in_room(context, ctrl, img2):
+                        break
+                    time.sleep(0.6)
+                if started:
                     break
-                _log("点联机·房间「战斗开始」（adb 长按 1187,680）")
-                _adb_hold(1187, 680, 600, 3.0)   # 真长按触发精灵选择弹窗
-                sel = wait_hit(context, ctrl, "夏拉姆_精灵选择弹窗", 6)
-                if sel is not None:
-                    _log("精灵选择弹窗出现，点「当前已选」")
-                    ok_btn = wait_hit(context, ctrl, "夏拉姆_当前已选", 5)
-                    if ok_btn is not None:
-                        ob2 = _box_center(ok_btn)
-                        _adb_hold(ob2[0], ob2[1], 400, 8.0)   # 倒计时+转场
-                    else:
-                        _adb_hold(1107, 605, 400, 8.0)   # 兜底坐标
-                else:
-                    time.sleep(5.0)   # 无弹窗：倒计时+转场
                 img2 = _shot(ctrl)
-                m = _hit(context, img2, "夏拉姆_菜单按钮") if img2 is not None else None
-                if m is None or not m.hit:
-                    started = True   # 未弹回 3D 房间 = 开战成功
+                if img2 is not None and self._in_room(context, ctrl, img2):
                     break
-                _log("点战斗开始后弹回房间，重试")
 
             if not started:
                 self._back_to_room(context, ctrl)
@@ -2456,17 +3127,24 @@ class KabbalahTrial(CustomAction):
                     _log(f"弹回：疑似无 {grade} 级符石，补买礼包（第 {retry_bought}/5 次，每次 2 个）")
                     bought = self._buy_stone_packs(context, ctrl, 2)
                     if bought:
-                        if self._menu_item(context, ctrl, 375, wait=3.5) and lock_centered():
+                        if self._menu_item(context, ctrl, 375, wait=3.5) and find_card():
                             continue
                 _log("补买后仍无法开战，结束本等级")
+                self.last_outcome = "unavailable"
                 return wins
 
             win = self._fight_loop(context, ctrl)
             if win is None:
+                self.last_outcome = "fatal"
                 return -1
             if win:
                 wins += 1
+                self.last_outcome = "win"
                 self.bounced_back = False
+                # 3.7.5 实测：胜利结算后回 3D 房间；下一场前先回挑战列表
+                if wins < remaining and not self._ensure_challenge_list(context, ctrl):
+                    _log("胜利后未能回到符石挑战列表，结束本等级")
+                    break
             else:
                 # 弹回房间（缺对应等级符石）→ 补买重试；真打输 → 换下一等级
                 if getattr(self, "bounced_back", False):
@@ -2476,21 +3154,26 @@ class KabbalahTrial(CustomAction):
                         _log(f"弹回：疑似无 {grade} 级符石，补买礼包（第 {retry_bought}/5 次，每次 2 个）")
                         bought = self._buy_stone_packs(context, ctrl, 2)
                         if bought:
-                            if self._menu_item(context, ctrl, 375, wait=3.5) and lock_centered():
+                            if self._menu_item(context, ctrl, 375, wait=3.5) and find_card():
                                 continue
-                _log(f"{grade} 级挑战失败，尝试下一等级")
+                self.last_outcome = "failed"
+                _log(f"{grade} 级挑战失败，按玩家选择的难度结束")
                 break
 
+        if self.last_outcome == "unknown":
+            self.last_outcome = "win" if wins else "no_card"
         self._back_to_room(context, ctrl)
         return wins
 
     def _fight_loop(self, context, ctrl):
         """战斗轮点技能直至胜利/失败。True=胜利 False=失败 None=致命。
-        状态判定互斥优先级：胜利 > 挑战列表(判负) > 介绍页 > 战斗中 > 弹回房间。
-        介绍页/战斗中都会让兔子头模板低阈值误命中——必须先排除才能判弹回。"""
+        状态判定互斥优先级：胜利 > 失败 > 挑战列表(判负) > 介绍页 > 战斗中 > 3D房间。
+        3.7.5：战斗 HUD（右上倒计时）消失后不再点技能，避免把胜利结算页点掉；
+        房间检测用 _in_room（模板+OCR 兜底），模板 3.7.5 仅 0.577 不命中。"""
         rounds = 0
         intro_stuck = 0   # 连续停留在介绍页的轮数
-        room_stuck = 0    # 连续检测到 3D 房间（真弹回）的轮数
+        room_stuck = 0    # 连续检测到 3D 房间（弹回/战后）的轮数
+        saw_battle = False
         while rounds < 100:
             rounds += 1
             img = _shot(ctrl)
@@ -2506,40 +3189,62 @@ class KabbalahTrial(CustomAction):
                 time.sleep(2.0)
                 return True
 
+            f = _hit(context, img, "夏拉姆_战斗失败")
+            if f is not None and f.hit:
+                _log("战斗失败！")
+                return False
+
             t = _hit(context, img, "夏拉姆_挑战页标题")
             if t is not None and t.hit:
                 _log("已回到符石挑战列表（战斗失败）")
                 return False
 
             # 介绍页（「小提示」标签）：出现后 ~8 秒自动进战斗，不算弹回
+            fight_now = None
+            in_battle = False
             tip = _hit(context, img, "夏拉姆_介绍页提示")
             if tip is not None and tip.hit:
                 intro_stuck += 1
                 room_stuck = 0
-                if intro_stuck >= 8:
+                if intro_stuck >= 12:
                     _log("介绍页停留过久（战斗未开始，可能缺门票），判定失败")
                     return False
             else:
                 intro_stuck = 0
-                # 战斗中（右上倒计时[分:秒]）：绝不判弹回
+                # 战斗中：右上倒计时 OCR 偶发失败，用战斗 HUD 齿轮/退出图标兜底
                 fight_now = _hit(context, img, "夏拉姆_战斗中")
-                if fight_now is not None and fight_now.hit:
+                hud = _hit(context, img, "夏拉姆_战斗HUD")
+                in_battle = ((fight_now is not None and fight_now.hit)
+                             or (hud is not None and hud.hit))
+                if in_battle:
+                    saw_battle = True
                     room_stuck = 0
                 else:
-                    m = _hit(context, img, "夏拉姆_菜单按钮")
-                    if m is not None and m.hit:
+                    if self._in_room(context, ctrl, img):
                         room_stuck += 1
                         if room_stuck >= 4:
-                            _log("连续 4 轮检测到 3D 房间（弹回），判定失败")
-                            self.bounced_back = True   # 弹回=缺对应等级符石，触发补买
+                            if saw_battle:
+                                _log("战斗结束回到 3D 房间（失败）")
+                                self.bounced_back = False
+                            else:
+                                _log("连续 4 轮检测到 3D 房间（弹回），判定失败")
+                                self.bounced_back = True   # 弹回=缺对应等级符石，触发补买
                             return False
                     else:
                         room_stuck = 0
 
-            # 战斗中（含介绍页等待）：轮点技能，1.2s 错开
-            for k in range(len(self.SKILLS)):
-                _click_hold(ctrl, self.SKILLS[k][0], self.SKILLS[k][1], 120, 1.2)
-            _click_hold(ctrl, self.SPECIAL[0], self.SPECIAL[1], 120, 1.0)
+            # 仅在战斗中轮点技能；结算页/介绍页不点，避免跳过胜利画面
+            if in_battle:
+                for k in range(len(self.SKILLS)):
+                    x, y = self.SKILLS[k]
+                    if abs(x - self.DODGE[0]) <= 50 and abs(y - self.DODGE[1]) <= 50:
+                        continue   # 闪避键会打断技能，绝不点击
+                    _adb_tap(x, y, 1.0)   # 3.7.5 技能用 adb tap（MaaFW 120ms 按住会被吞）
+                    _log(f"技能点击 ({x},{y})")
+                _adb_tap(self.SPECIAL[0], self.SPECIAL[1], 1.0)
+                _log(f"特殊技点击 ({self.SPECIAL[0]},{self.SPECIAL[1]})")
+            else:
+                time.sleep(1.2)   # 不点技能时降速，避免介绍页/结算页空转
 
         _log("战斗轮次超限，视为失败")
         return False
@@ -2651,6 +3356,470 @@ class KabbalahTrial(CustomAction):
                 _adb_tap(900, 518, 3.0)   # 确认
                 _adb_tap(900, 518, 2.0)   # 双保险
         _log("已退出夏拉姆之门")
+
+
+@AgentServer.custom_action("无尽回廊")
+class EndlessCorridor(CustomAction):
+    """无尽回廊·普通模式全流程（2026-12-02 快速监控试点）。
+
+    活动页→无尽回廊→普通模式→进入副本→作战·准备→出击
+    →等待加载/自动战斗；不点技能，只监控胜利/失败
+    →胜利点击继续，等待加载下一关
+    →失败回无尽回廊界面；累计失败 N 次（网页配置，默认 3）结束
+    →返回活动界面，交给日常调度下一个模板。
+
+    战斗监控默认快速路径（HUD 模板 + 0.5s 轮询 + 2 帧去抖）；
+    MAADL_FAST_BATTLE=0 回滚旧 1.5s 轮询与固定等待。
+    """
+
+    MAX_BATTLES = 50
+
+    # 快速战斗监控试点（2026-12-02）。默认开启；设置 MAADL_FAST_BATTLE=0
+    # 可无条件回滚到旧的 1.5s 固定轮询 + 固定等待逻辑。
+    FAST_MONITOR = os.environ.get("MAADL_FAST_BATTLE", "1") != "0"
+    FAST_POLL = 0.5
+    FAST_CONFIRM = 2
+
+    def run(self, context, argv) -> bool:
+        cfg = load_daily_config()
+        fail_limit = cfg["endless_fail_limit"]
+        _log(f"无尽回廊：失败上限 {fail_limit} 次")
+        if self.FAST_MONITOR:
+            _log("无尽回廊：快速战斗监控启用（MAADL_FAST_BATTLE=0 可回滚）")
+        ctrl = context.tasker.controller
+        if ctrl is None:
+            return False
+
+        if not _ensure_main_screen(context, ctrl):
+            _log("无尽回廊：无法回到主界面")
+            return False
+        if not _navigate_activity(context, ctrl, "活动_无尽回廊卡片", "无尽回廊"):
+            _log("无尽回廊：未找到活动卡片")
+            return False
+        time.sleep(2.5)
+        if not self._ensure_main_ui(context, ctrl):
+            _log("无尽回廊：未进入玩法界面")
+            self._exit_to_activity(context, ctrl)
+            return True
+
+        wins = 0
+        fails = 0
+        battles = 0
+        while fails < fail_limit and battles < self.MAX_BATTLES:
+            if self._check_completion(context, ctrl):
+                break
+            battles += 1
+            _log(f"无尽回廊第 {battles} 场（胜 {wins} / 负 {fails}）")
+            if not self._start_battle(context, ctrl):
+                if self._check_completion(context, ctrl):
+                    break
+                _log("无尽回廊：无法进入战斗，结束")
+                break
+            outcome = self._watch_battle(context, ctrl)
+            if outcome == "victory":
+                wins += 1
+                _log(f"无尽回廊胜利（累计 {wins} 胜），点击继续")
+                self._tap_continue(context, ctrl)
+                if self.FAST_MONITOR:
+                    self._wait_after_victory(context, ctrl)
+                else:
+                    time.sleep(4.0)
+            elif outcome == "failure":
+                fails += 1
+                _log(f"无尽回廊失败（累计 {fails}/{fail_limit}）")
+                if fails >= fail_limit:
+                    break
+                self._dismiss_failure(context, ctrl)
+                if self.FAST_MONITOR:
+                    self._wait_after_failure(context, ctrl)
+                else:
+                    time.sleep(2.0)
+            else:
+                _log("无尽回廊：战斗监控超时，结束")
+                break
+
+        _log(f"无尽回廊结束：胜 {wins}、负 {fails}")
+        self._exit_to_activity(context, ctrl)
+        return True
+
+    def _check_completion(self, context, ctrl):
+        """普通模式通关 100 层弹窗：已通关100层，竞速模式现已开启。"""
+        img = _shot(ctrl)
+        if img is None:
+            return False
+        d = _hit(context, img, "无尽回廊_通关提示")
+        if d is not None and d.hit:
+            _log("无尽回廊：已通关100层（竞速模式开启），结束普通模式")
+            _adb_tap(640, 518, 2.0)
+            return True
+        return False
+
+    def _ensure_main_ui(self, context, ctrl):
+        for _ in range(4):
+            img = _shot(ctrl)
+            if img is None:
+                time.sleep(self.FAST_POLL if self.FAST_MONITOR else 1.0)
+                continue
+            if _hit(context, img, "无尽回廊_标题") is not None and _hit(context, img, "无尽回廊_标题").hit:
+                return True
+            if _hit(context, img, "无尽回廊_进入副本") is not None and _hit(context, img, "无尽回廊_进入副本").hit:
+                return True
+            if _hit(context, img, "无尽回廊_出击") is not None and _hit(context, img, "无尽回廊_出击").hit:
+                return True
+            if _hit(context, img, "无尽回廊_作战准备") is not None and _hit(context, img, "无尽回廊_作战准备").hit:
+                return True
+            time.sleep(self.FAST_POLL if self.FAST_MONITOR else 1.5)
+        return False
+
+    def _start_battle(self, context, ctrl):
+        """从无尽回廊主界面/作战准备进入战斗；已在战斗/结算则直接返回 True。"""
+        for attempt in range(8):
+            img = _shot(ctrl)
+            if img is None:
+                time.sleep(self.FAST_POLL if self.FAST_MONITOR else 1.0)
+                continue
+            d = _hit(context, img, "无尽回廊_新周期提示")
+            if d is not None and d.hit:
+                _log("无尽回廊：新周期提示，选择从「第 1 层」开始（直通高层收益降低）")
+                _adb_tap(421, 495, 3.0)
+                continue
+            d = _hit(context, img, "无尽回廊_系统确定")
+            if d is not None and d.hit:
+                _log("无尽回廊：关闭系统提示")
+                c = _box_center(d)
+                _adb_tap(c[0], c[1], 2.0)
+                continue
+            d = _hit(context, img, "无尽回廊_无法出战")
+            if d is not None and d.hit:
+                _log("无尽回廊：队伍无法出战（HP 0/疲劳），结束")
+                return False
+            d = _hit(context, img, "活动_无尽回廊卡片")
+            if d is not None and d.hit:
+                _log("无尽回廊：从活动页重新进入")
+                c = _box_center(d)
+                _click(ctrl, c[0], c[1], 2.5)
+                continue
+            for entry in (
+                "无尽回廊_战斗HUD",
+                "无尽回廊_战斗中",
+                "无尽回廊_战斗胜利",
+                "无尽回廊_战斗失败",
+                "无尽回廊_继续",
+            ):
+                d = _hit(context, img, entry)
+                if d is not None and d.hit:
+                    return True
+            d = _hit(context, img, "无尽回廊_出击")
+            if d is not None and d.hit:
+                _log("无尽回廊：点「出击」")
+                if attempt % 2 == 0:
+                    _adb_tap(1170, 675, 2.5)
+                else:
+                    _click_hold(ctrl, 1170, 675, 600, 2.5)
+                continue
+            d = _hit(context, img, "无尽回廊_进入副本")
+            if d is not None and d.hit:
+                _log("无尽回廊：点「进入副本」")
+                if attempt % 2 == 0:
+                    _adb_tap(1180, 675, 2.5)
+                else:
+                    _click_hold(ctrl, 1180, 675, 600, 2.5)
+                continue
+            d = _hit(context, img, "无尽回廊_标题")
+            if d is not None and d.hit:
+                _log("无尽回廊：主界面点「进入副本」")
+                _adb_tap(1180, 675, 2.5)
+                continue
+            time.sleep(self.FAST_POLL if self.FAST_MONITOR else 1.5)
+        return False
+
+    def _watch_battle(self, context, ctrl):
+        """战斗监控入口：默认快速路径；MAADL_FAST_BATTLE=0 回滚旧路径。"""
+        if self.FAST_MONITOR:
+            return self._watch_battle_fast(context, ctrl)
+        return self._watch_battle_slow(context, ctrl)
+
+    def _watch_battle_fast(self, context, ctrl):
+        """快速战斗监控：0.5s 短轮询，HUD 模板先判，胜/负 OCR 在 HUD 消失后确认。
+
+        状态机：
+        - HUD 模板（顶部「自动」按钮）连续 2 帧命中 → 确认战斗中；
+        - HUD 消失后开始胜负 OCR；连续 2 帧消失用于状态确认/日志；
+        - 「战斗胜利」/「战斗失败」连续 2 帧命中 → 返回结果；
+        - HUD 消失后回「进入副本/出击」→ 判失败；
+        - 「点击屏幕继续」连续 2 帧命中 → 判胜利（OCR 漏读兜底）。
+        模板失效时用「无尽回廊_战斗中」OCR 兜底确认战斗开始。
+        """
+        start = time.time()
+        saw_battle = False
+        battle_started_at = None
+        hud_ok_streak = 0
+        hud_miss_streak = 0
+        hud_gone_at = None
+        win_streak = 0
+        fail_streak = 0
+        continue_streak = 0
+        ui_streak = 0
+        poll = 0
+
+        while time.time() - start < 300:
+            img = _fast_or_maa_shot(ctrl)
+            if img is None:
+                time.sleep(self.FAST_POLL)
+                continue
+            poll += 1
+            d_hud = _hit(context, img, "无尽回廊_战斗HUD")
+            hud = d_hud is not None and d_hud.hit
+            if hud:
+                hud_ok_streak += 1
+                hud_miss_streak = 0
+                hud_gone_at = None
+                if not saw_battle and hud_ok_streak >= self.FAST_CONFIRM:
+                    saw_battle = True
+                    battle_started_at = time.time()
+                    score = getattr(getattr(d_hud, "best_result", None), "score", None)
+                    _log(
+                        f"无尽回廊：HUD 确认战斗开始"
+                        f"（{battle_started_at - start:.1f}s，score={score}）"
+                    )
+                # HUD 命中期间不做 OCR，保持低成本短轮询。
+                time.sleep(self.FAST_POLL)
+                continue
+
+            hud_ok_streak = 0
+            if saw_battle:
+                hud_miss_streak += 1
+                if hud_miss_streak == self.FAST_CONFIRM and hud_gone_at is None:
+                    hud_gone_at = time.time()
+                    _log(
+                        f"无尽回廊：HUD 连续 2 帧消失，进入结算/返回确认"
+                        f"（{hud_gone_at - start:.1f}s）"
+                    )
+            elif poll % 2 == 0:
+                # 模板失效兜底：用既有 OCR 确认「自动」。
+                d = _hit(context, img, "无尽回廊_战斗中")
+                if d is not None and d.hit:
+                    saw_battle = True
+                    battle_started_at = time.time()
+                    _log(
+                        f"无尽回廊：OCR 兜底确认战斗开始"
+                        f"（{battle_started_at - start:.1f}s）"
+                    )
+
+            # 胜利优先：结算文字可能只出现很短时间，连续 2 帧确认。
+            d = _hit(context, img, "无尽回廊_战斗胜利")
+            if d is not None and d.hit:
+                win_streak += 1
+                if win_streak >= self.FAST_CONFIRM:
+                    _log(
+                        f"无尽回廊：OCR 确认胜利"
+                        f"（{time.time() - start:.1f}s，{_dtext(d)!r}）"
+                    )
+                    return "victory"
+            else:
+                win_streak = 0
+
+            d = _hit(context, img, "无尽回廊_战斗失败")
+            if d is not None and d.hit:
+                fail_streak += 1
+                if fail_streak >= self.FAST_CONFIRM:
+                    _log(
+                        f"无尽回廊：OCR 确认失败"
+                        f"（{time.time() - start:.1f}s，{_dtext(d)!r}）"
+                    )
+                    return "failure"
+            else:
+                fail_streak = 0
+
+            # OCR 漏读胜利字样的兜底：结算底部「点击屏幕继续」。
+            d = _hit(context, img, "无尽回廊_继续")
+            if d is not None and d.hit and (saw_battle or time.time() - start > 2):
+                continue_streak += 1
+                if continue_streak >= self.FAST_CONFIRM:
+                    _log(
+                        f"无尽回廊：OCR 确认胜利结算页"
+                        f"（{time.time() - start:.1f}s，{_dtext(d)!r}）"
+                    )
+                    return "victory"
+            else:
+                continue_streak = 0
+
+            # 失败回主界面：已确认战斗过，出现「进入副本/出击」即判失败。
+            # 战前弹回时也有这两个按钮，用 12s 宽限期避免误判。
+            if saw_battle or time.time() - start > 12:
+                back_ui = None
+                d = _hit(context, img, "无尽回廊_进入副本")
+                if d is not None and d.hit:
+                    back_ui = "主界面"
+                else:
+                    d = _hit(context, img, "无尽回廊_出击")
+                    if d is not None and d.hit:
+                        back_ui = "出击页"
+                if back_ui:
+                    ui_streak += 1
+                    if ui_streak >= self.FAST_CONFIRM:
+                        _log(
+                            f"无尽回廊：战斗后回到{back_ui}"
+                            f"（{time.time() - start:.1f}s），判失败"
+                        )
+                        return "failure"
+                else:
+                    ui_streak = 0
+            time.sleep(self.FAST_POLL)
+        _log("无尽回廊：快速战斗监控超时（300s）")
+        return "timeout"
+
+    def _wait_after_victory(self, context, ctrl, timeout=8.0):
+        """胜利后事件驱动等待：通关弹窗/下一关准备/战斗开始，最多 8s。"""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            img = _fast_or_maa_shot(ctrl)
+            if img is None:
+                time.sleep(self.FAST_POLL)
+                continue
+            d = _hit(context, img, "无尽回廊_通关提示")
+            if d is not None and d.hit:
+                _log("无尽回廊：胜利后出现 100 层通关提示")
+                _adb_tap(640, 518, 2.0)
+                return
+            for entry in (
+                "无尽回廊_出击",
+                "无尽回廊_作战准备",
+                "无尽回廊_进入副本",
+                "无尽回廊_战斗HUD",
+                "无尽回廊_标题",
+            ):
+                d = _hit(context, img, entry)
+                if d is not None and d.hit:
+                    _log(f"无尽回廊：胜利后已到下一步（{entry}）")
+                    return
+            d = _hit(context, img, "无尽回廊_继续")
+            if d is not None and d.hit:
+                c = _box_center(d)
+                if c:
+                    _adb_tap(c[0], c[1], 1.0)
+            time.sleep(self.FAST_POLL)
+
+    def _wait_after_failure(self, context, ctrl, timeout=6.0):
+        """失败后事件驱动等待：回主界面/活动页后立即进入下一场。"""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            img = _fast_or_maa_shot(ctrl)
+            if img is None:
+                time.sleep(self.FAST_POLL)
+                continue
+            d = _hit(context, img, "无尽回廊_系统确定")
+            if d is not None and d.hit:
+                c = _box_center(d)
+                if c:
+                    _adb_tap(c[0], c[1], 1.0)
+                    continue
+            for entry in (
+                "无尽回廊_进入副本",
+                "无尽回廊_出击",
+                "无尽回廊_作战准备",
+                "活动_无尽回廊卡片",
+                "无尽回廊_标题",
+            ):
+                d = _hit(context, img, entry)
+                if d is not None and d.hit:
+                    _log(f"无尽回廊：失败后已到下一步（{entry}）")
+                    return
+            d = _hit(context, img, "无尽回廊_继续")
+            if d is not None and d.hit:
+                c = _box_center(d)
+                if c:
+                    _adb_tap(c[0], c[1], 1.0)
+            time.sleep(self.FAST_POLL)
+
+    def _watch_battle_slow(self, context, ctrl):
+        """旧版自动战斗监控（1.5s 轮询）：胜利/失败/超时。不点技能。"""
+        start = time.time()
+        saw_battle = False
+        while time.time() - start < 300:
+            img = _shot(ctrl)
+            if img is None:
+                time.sleep(1.5)
+                continue
+            d = _hit(context, img, "无尽回廊_战斗胜利")
+            if d is not None and d.hit:
+                return "victory"
+            d = _hit(context, img, "无尽回廊_战斗失败")
+            if d is not None and d.hit:
+                return "failure"
+            d = _hit(context, img, "无尽回廊_战斗中")
+            if d is not None and d.hit:
+                saw_battle = True
+            # 失败/回主界面：没有“战斗胜利”且已看到过战斗，或进入后 12 秒仍停在主界面
+            d = _hit(context, img, "无尽回廊_进入副本")
+            if d is not None and d.hit:
+                if saw_battle or time.time() - start > 12:
+                    return "failure"
+            d = _hit(context, img, "无尽回廊_出击")
+            if d is not None and d.hit:
+                if saw_battle or time.time() - start > 12:
+                    return "failure"
+            d = _hit(context, img, "无尽回廊_继续")
+            if d is not None and d.hit and time.time() - start > 5:
+                return "victory"
+            time.sleep(1.5)
+        return "timeout"
+
+    def _tap_continue(self, context, ctrl):
+        for _ in range(3):
+            img = _shot(ctrl)
+            if img is not None:
+                d = _hit(context, img, "无尽回廊_继续")
+                if d is not None and d.hit:
+                    c = _box_center(d)
+                    _adb_tap(c[0], c[1], 2.5)
+                else:
+                    _adb_tap(1150, 710, 2.5)
+            time.sleep(1.5)
+
+    def _dismiss_failure(self, context, ctrl):
+        for _ in range(3):
+            img = _shot(ctrl)
+            if img is None:
+                time.sleep(self.FAST_POLL if self.FAST_MONITOR else 1.0)
+                continue
+            d = _hit(context, img, "无尽回廊_系统确定")
+            if d is not None and d.hit:
+                c = _box_center(d)
+                _adb_tap(c[0], c[1], 2.0)
+                continue
+            d = _hit(context, img, "无尽回廊_继续")
+            if d is not None and d.hit:
+                _adb_tap(1150, 710, 2.0)
+            if _hit(context, img, "无尽回廊_进入副本") is not None and _hit(context, img, "无尽回廊_进入副本").hit:
+                return
+            if _hit(context, img, "无尽回廊_出击") is not None and _hit(context, img, "无尽回廊_出击").hit:
+                return
+            if _hit(context, img, "活动_无尽回廊卡片") is not None and _hit(context, img, "活动_无尽回廊卡片").hit:
+                return
+            time.sleep(self.FAST_POLL if self.FAST_MONITOR else 1.5)
+
+    def _exit_to_activity(self, context, ctrl):
+        """退出无尽回廊到活动页；失败也不死磕。"""
+        self._check_completion(context, ctrl)
+        for _ in range(6):
+            img = _shot(ctrl)
+            if img is not None:
+                d = _hit(context, img, "无尽回廊_系统确定")
+                if d is not None and d.hit:
+                    c = _box_center(d)
+                    _adb_tap(c[0], c[1], 2.0)
+                    continue
+                d = _hit(context, img, "活动_无尽回廊卡片")
+                if d is not None and d.hit:
+                    _log("无尽回廊：已返回活动界面")
+                    return True
+                d = _hit(context, img, "日常_主界面确认")
+                if d is not None and d.hit:
+                    return True
+            _click_hold(ctrl, 55, 35, 600, 2.0)
+        _ensure_main_screen(context, ctrl)
+        return True
 
 
 @AgentServer.custom_action("剧场番外挑战")
@@ -2926,15 +4095,15 @@ class TheaterExtra(CustomAction):
 
 @AgentServer.custom_action("约会料理")
 class DateCooking(CustomAction):
-    """约会·料理烹饪 agent（2026-11-29 实机校准）。
+    """约会·料理烹饪 agent（2026-11-29 实机校准；2026-12-03 补 5 次批量）。
 
     主界面「约会」卡片(930,430)→约会城市→长按底部「料理」(770,660)
     →料理·制作页（每次打开都在面包店第1页；页序 面包店/饮品店/豪华餐厅）
     →按配置翻页（列表左缘 (108,400) 向右拉 900ms，拉完等 5 秒——拉太快无效）
     →（面包店+红豆年糕汤 先下拉 swipe(120,560→120,260) 才见）
-    →点目标食物格→材料面板 OCR 验证选中名字→OCR「不足」有则跳过不烹饪
-    →烹饪：面包店点「开始烹饪」；饮品店/豪华餐厅 times=10 点「烹饪10次」、
-      其余点「烹饪1次」×N → 重合点击连点 (1028,361) 直到烹饪按钮回归
+    →点目标食物格→材料面板 OCR 验证选中名字→OCR「不足」则跳过不烹饪
+    →烹饪：面包店点「开始烹饪」；饮品店/豪华餐厅优先「烹饪10次」/「烹饪5次」，
+      否则点「烹饪1次」×N → 重合点击连点 (1028,361) 直到烹饪按钮回归
     →左上返回回约会城市。
 
     食物清单（2026-11-29 逐格 OCR 材料面板统计，共 29 种）。
@@ -3012,6 +4181,11 @@ class DateCooking(CustomAction):
             return True
         img = _shot(ctrl)
         if img is not None:
+            short = _ability_shortfalls(context, img)
+            if short:
+                _log(f"{food} 能力不足，跳过烹饪：{short}")
+                self._back_to_city(context, ctrl)
+                return True
             d = _hit(context, img, "约会_材料不足")
             if d is not None and d.hit:
                 _log(f"{food} 材料不足，跳过烹饪")
@@ -3108,25 +4282,34 @@ class DateCooking(CustomAction):
     # ---- 烹饪 ----
 
     def _cook(self, context, ctrl, times):
-        """执行烹饪循环，返回完成轮数"""
+        """执行烹饪循环，返回完成次数（不是轮数）。"""
         img = _shot(ctrl)
         if img is None:
             return 0
         has_ten = _hit(context, img, "约会_烹饪10次") is not None and \
             _hit(context, img, "约会_烹饪10次").hit
-        # 饮品店/豪华餐厅有「烹饪10次」按钮：times=10 一轮做完；
-        # 面包店只有「开始烹饪」：按次数逐轮
-        if has_ten and times >= 10:
-            rounds, btn = 1, "约会_烹饪10次"
+        has_five = _hit(context, img, "约会_烹饪5次") is not None and \
+            _hit(context, img, "约会_烹饪5次").hit
+
+        # 严格按按钮语义：10 次优先 10 次批；只有 5 次批时做两轮 5 次。
+        # 5 次优先 5 次批；只有 10 次批时退回 1 次×5，避免浪费。
+        if times == 10 and has_ten:
+            rounds, btn, per = 1, "约会_烹饪10次", 10
+        elif times == 10 and has_five:
+            rounds, btn, per = 2, "约会_烹饪5次", 5
+        elif times == 5 and has_five:
+            rounds, btn, per = 1, "约会_烹饪5次", 5
         else:
-            rounds, btn = times, ("约会_烹饪1次" if has_ten else "约会_开始烹饪")
+            rounds = times
+            btn = "约会_烹饪1次" if (has_ten or has_five) else "约会_开始烹饪"
+            per = 1
 
         done = 0
         for r in range(rounds):
             if not self._cook_one(context, ctrl, btn):
                 _log(f"第 {r + 1} 轮烹饪未确认完成，停止")
                 break
-            done += 1
+            done += per
         return done
 
     def _cook_one(self, context, ctrl, btn_entry):
@@ -3142,8 +4325,8 @@ class DateCooking(CustomAction):
                 break
             time.sleep(1.5)
         if not ok:
-            # 兜底坐标（实测 2026-11-29）
-            fixed = (1175, 625) if btn_entry == "约会_烹饪10次" else (1185, 690)
+            # 兜底坐标（实测 2026-11-29；10/5 次批量共用右上按钮）
+            fixed = (1175, 625) if btn_entry in ("约会_烹饪10次", "约会_烹饪5次") else (1185, 690)
             _click_hold(ctrl, *fixed, 600, 2.0)
 
         # 连点阶段：每 6 连点检查一次烹饪按钮是否回归（=做完）
@@ -3155,7 +4338,7 @@ class DateCooking(CustomAction):
                 clicks += 1
             img = _shot(ctrl)
             if img is not None:
-                for entry in ("约会_开始烹饪", "约会_烹饪1次", "约会_烹饪10次"):
+                for entry in ("约会_开始烹饪", "约会_烹饪1次", "约会_烹饪5次", "约会_烹饪10次"):
                     d = _hit(context, img, entry)
                     if d is not None and d.hit:
                         return True   # 按钮回归 = 本轮烹饪完成
@@ -3180,15 +4363,17 @@ class DateCooking(CustomAction):
 
 @AgentServer.custom_action("约会手工")
 class DateCraft(CustomAction):
-    """约会·手工制作 agent（2026-11-30 实机校准）。
+    """约会·手工制作 agent（2026-12-02 实机校准）。
 
-    主界面「约会」卡片(930,430)→约会城市→长按底部「手工」(880,660)
-    →手工·制作页（每次打开都在作品第 1 页；页序：作品/玩偶/花卉 共 3 页，
-    只能正向翻页循环）→翻页（列表左缘 (108,400) 向右拉 900ms，拉完等 5 秒）
+    主界面/约会城市→长按底部「手工」(880,660)→手工·制作页（默认作品页；
+    页序：作品/玩偶/花卉 共 3 页，只能正向翻页循环）。用材料面板标题里的
+    物品名识别当前页，只翻必要步数（列表左缘 (108,400) 右拉 900ms，等 5 秒）
     →点目标物品格→材料面板 OCR 验证选中→OCR「不足」有则跳过
-    →点「制作1次」(1185,682)/「制作10次」(1185,620)→专注小游戏自动跑
-    （**与料理的唯一区别：制作过程无需连点，等待 ~20 秒自动完成**）
-    →「制作完成」点「领取奖励」(640,643)→循环→返回约会城市。
+    →严格按次数选按钮：times=10 用「制作10次」(1185,620)；times=1/5 用
+    「制作1次」(1185,682)，**绝不交叉回退**（旧逻辑实测 1 次误点 10 次）
+    →专注小游戏自动跑（~20 秒，无需连点）
+    →「制作完成」点「领取奖励」(640,643)，关闭随后的「获得物品」弹窗
+    →下一轮→返回约会城市。
 
     物品清单（11-30 逐格 OCR 材料面板统计，共 29 种）；作品页第 10 格
     (160,635) 不可交互（点击无响应）。
@@ -3219,6 +4404,16 @@ class DateCraft(CustomAction):
     }
 
     SHOP_ORDER = ["作品", "玩偶", "花卉"]
+    # 当前页识别：材料面板标题会带当前选中物品名；用各页物品名反推页面，
+    # 避免旧逻辑“先盲翻 3 次”（3 页循环会回到原页，且白等 15 秒）。
+    PAGE_ITEMS = {
+        "作品": ("幸运头绳", "白色发带", "蝴蝶结发带", "小雏菊项圈", "蝴蝶结发卡",
+                 "猫咪发带", "樱花头绳", "命运手绳", "松鼠发饰"),
+        "玩偶": ("萌兔玩偶", "呆萌小马", "心形抱枕", "狐狸宝宝", "小猫宝宝",
+                 "小狗挂件", "爱心小熊", "可爱小兔", "小羊公仔"),
+        "花卉": ("米兰挂饰", "浪漫紫罗兰", "混合玫瑰摆件", "桔梗手捧花", "满天星摆件",
+                 "花语花环", "蔷薇手捧花", "郁金香摆件", "玫瑰摆件"),
+    }
     DATE_CARD = (930, 430)      # 主界面「约会」卡片
     CRAFT_BTN = (880, 660)      # 约会城市底部「手工」按钮（剪刀）
     TAP_POS = (1130, 672)       # 专注按钮（制作小游戏——无需操作，仅兜底）
@@ -3242,18 +4437,18 @@ class DateCraft(CustomAction):
             _log("未进入手工·制作页，结束")
             return True
 
-        # 2. 翻页到目标分类（正向翻页循环）
-        if not self._goto_page(context, ctrl, shop):
-            _log(f"未翻到 {shop} 页，结束")
-            return True
-
-        # 3. 清理残留的制作完成弹窗（上轮未领取会挡住物品点击）
+        # 2. 清理残留的制作完成弹窗（上轮未领取会挡住物品点击/翻页）
         img = _shot(ctrl)
         d = _hit(context, img, "约会_手工制作完成") if img is not None else None
         if d is not None and d.hit:
             _log("清理残留的制作完成弹窗")
             _click(ctrl, 640, 643, 3.0)   # 领取奖励
             time.sleep(2)
+
+        # 3. 翻页到目标分类（按当前材料面板识别页，避免盲翻）
+        if not self._goto_page(context, ctrl, shop):
+            _log(f"未翻到 {shop} 页，结束")
+            return True
 
         # 4. 选物品 + 验证 + 不足检测
         fx, fy = menu[food]
@@ -3262,6 +4457,11 @@ class DateCraft(CustomAction):
             return True
         img = _shot(ctrl)
         if img is not None:
+            short = _ability_shortfalls(context, img)
+            if short:
+                _log(f"{food} 能力不足，跳过制作：{short}")
+                self._back_to_city(context, ctrl)
+                return True
             d = _hit(context, img, "约会_手工材料不足")
             if d is not None and d.hit:
                 _log(f"{food} 材料不足，跳过制作")
@@ -3279,21 +4479,28 @@ class DateCraft(CustomAction):
     # ---- 导航 ----
 
     def _enter_crafting(self, context, ctrl):
-        """主界面 → 约会城市 → 手工·制作页"""
-        if not _ensure_main_screen(context, ctrl):
-            return False
-        ok = False
-        for _ in range(3):
-            _click(ctrl, *self.DATE_CARD, 5.0)
-            img = _shot(ctrl)
-            t = _hit(context, img, "约会_城市标题")
+        """主界面/约会城市 → 手工·制作页；已在目标页则直接复用。"""
+        img = _shot(ctrl)
+        if img is not None:
+            t = _hit(context, img, "约会_手工页标题")
             if t is not None and t.hit:
-                ok = True
-                break
-        if not ok:
-            _log("未进入约会城市")
-            return False
-        _log("已进入约会城市")
+                return True
+            t = _hit(context, img, "约会_城市标题")
+            if t is None or not t.hit:
+                if not _ensure_main_screen(context, ctrl):
+                    return False
+                ok = False
+                for _ in range(3):
+                    _click(ctrl, *self.DATE_CARD, 5.0)
+                    img = _shot(ctrl)
+                    t = _hit(context, img, "约会_城市标题")
+                    if t is not None and t.hit:
+                        ok = True
+                        break
+                if not ok:
+                    _log("未进入约会城市")
+                    return False
+                _log("已进入约会城市")
         # 长按「手工」按钮（剪刀；瞬时点击被吞）
         for _ in range(3):
             _adb_hold(*self.CRAFT_BTN, 600, 5.0)
@@ -3305,15 +4512,32 @@ class DateCraft(CustomAction):
         _log("手工按钮长按 3 次未进入手工页")
         return False
 
+    def _current_page(self, context, ctrl):
+        """用材料面板标题里的物品名判断当前页；识别失败返回 None。"""
+        img = _shot(ctrl)
+        if img is None:
+            return None
+        d = _hit(context, img, "约会_手工面板标题")
+        if d is None or not d.hit:
+            return None
+        title = _dtext(d)
+        for page, items in self.PAGE_ITEMS.items():
+            if any(item in title for item in items):
+                return page
+        return None
+
     def _goto_page(self, context, ctrl, target):
         """从当前页正向翻页到目标页（左缘右拉 900ms，每拉一次等 5 秒）。
-        手工页只能正向翻页循环（3→1），故先翻回第 1 页（作品）再正向数步。"""
-        # 大滑/多次正向翻回第 1 页：直接翻 3 次必回作品（3 页循环）
-        for _ in range(3):
-            ctrl.post_swipe(108, 400, 640, 400, 900).wait()
-            time.sleep(5)
-        steps = self.SHOP_ORDER.index(target)
-        for i in range(steps):
+        手工页是 3 页循环；用材料面板标题识别当前页，只翻必要的步数。
+        若识别不到，按打开时默认作品页处理。"""
+        current = self._current_page(context, ctrl)
+        if current is None:
+            _log("未识别当前手工分类，按作品页处理")
+            current = "作品"
+        steps = (self.SHOP_ORDER.index(target) - self.SHOP_ORDER.index(current)) % 3
+        if steps:
+            _log(f"手工翻页：{current} → {target}（{steps} 次）")
+        for _ in range(steps):
             ctrl.post_swipe(108, 400, 640, 400, 900).wait()
             time.sleep(5)   # 拉太快翻页无效
         return True
@@ -3338,25 +4562,95 @@ class DateCraft(CustomAction):
 
     # ---- 制作 ----
 
+    def _batch_size(self, context, ctrl):
+        """当前页可用的批量按钮：10/5；没有批量返回 0。"""
+        img = _shot(ctrl)
+        if img is None:
+            return 0
+        for size, entry in ((10, "约会_手工制作10次"), (5, "约会_手工制作5次")):
+            d = _hit(context, img, entry)
+            if d is not None and d.hit:
+                return size
+        return 0
+
     def _craft(self, context, ctrl, times):
-        """制作循环（等待模式），返回完成轮数"""
+        """制作循环（等待模式），返回完成次数。
+
+        严格按按钮语义执行：
+        - 10 次：优先「制作10次」；若只有「制作5次」则做 2 轮 5 次批。
+        - 5 次：优先「制作5次」；若只有 10 次按钮，退回逐次制作，避免浪费。
+        - 1 次：只点「制作1次」，绝不回退 5/10 次（旧逻辑实测误做 10 个）。
+        """
+        if times in (5, 10):
+            batch = self._batch_size(context, ctrl)
+            if times == 5 and batch == 10:
+                batch = 0   # 不要用 10 次去满足 5 次
+            if batch in (5, 10):
+                rounds = times // batch
+                _log(f"使用「制作{batch}次」批量 × {rounds} 轮")
+                done = 0
+                for r in range(rounds):
+                    if self._craft_one(context, ctrl, batch=batch):
+                        done += batch
+                    else:
+                        _log(f"第 {r + 1} 轮批量制作未确认完成，停止")
+                        break
+                if done == times:
+                    return done
+                if done:
+                    return done
+                # 批量失败时继续尝试逐次制作（仅在未完成时）
         done = 0
         for r in range(times):
-            if self._craft_one(context, ctrl):
+            if self._craft_one(context, ctrl, batch=0):
                 done += 1
             else:
                 _log(f"第 {r + 1} 轮制作未确认完成，停止")
                 break
         return done
 
-    def _craft_one(self, context, ctrl):
-        """点制作按钮 → 等待小游戏自动完成（~20s，无需连点）→ 领取奖励"""
+    def _wait_craft_ready(self, context, ctrl, timeout=10):
+        """等待制作页可操作：关闭「获得物品」弹窗，直到制作按钮可见。"""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            img = _shot(ctrl)
+            if img is not None:
+                pop = _hit(context, img, "世界之眼_获得物品关闭")
+                if pop is not None and pop.hit:
+                    _click(ctrl, 55, 35, 1.2)   # 返回位关闭「获得物品」
+                    continue
+                for e in ("约会_手工制作10次", "约会_手工制作5次", "约会_手工制作"):
+                    d = _hit(context, img, e)
+                    if d is not None and d.hit:
+                        return True
+            time.sleep(0.8)
+        return False
+
+    def _craft_one(self, context, ctrl, batch=0):
+        """点制作按钮 → 等待小游戏自动完成（~20s，无需连点）→ 领取奖励。
+
+        batch: 10/5 表示批量按钮；0 表示制作1次/单制作。绝不交叉回退。
+        """
+        if batch == 10:
+            entries = ("约会_手工制作10次",)
+            fallback = (1185, 620)
+            label = "批量10次"
+        elif batch == 5:
+            entries = ("约会_手工制作5次",)
+            fallback = (1185, 620)
+            label = "批量5次"
+        else:
+            entries = ("约会_手工制作1次", "约会_手工制作")
+            fallback = (1185, 682)
+            label = "制作1次"
+        if not self._wait_craft_ready(context, ctrl, timeout=8):
+            _log("制作页未就绪（按钮不可见/奖励弹窗未关）")
+            return False
         ok = False
         for _ in range(3):
             img = _shot(ctrl)
-            # 优先制作1次；无则制作10次；再无则单「制作」
             entry = None
-            for e in ("约会_手工制作1次", "约会_手工制作10次", "约会_手工制作"):
+            for e in entries:
                 d = _hit(context, img, e) if img is not None else None
                 if d is not None and d.hit:
                     entry = e
@@ -3369,12 +4663,14 @@ class DateCraft(CustomAction):
                 break
             time.sleep(1.5)
         if not ok:
-            _click_hold(ctrl, 1185, 682, 600, 3.0)   # 兜底坐标（制作1次）
+            _log(f"未识别{label}按钮，按兜底坐标点击")
+            _click_hold(ctrl, fallback[0], fallback[1], 600, 3.0)
 
-        # 等待制作完成（小游戏自动跑 ~20s；10 次批量更长）→「制作完成」出现
-        done_win = wait_hit(context, ctrl, "约会_手工制作完成", 60)
+        # 等待制作完成（小游戏自动跑 ~20s；批量更长）→「制作完成」出现
+        timeout = 90 if batch else 60
+        done_win = wait_hit(context, ctrl, "约会_手工制作完成", timeout)
         if done_win is None:
-            _log("等待制作完成超时（60s）")
+            _log(f"等待制作完成超时（{timeout}s）")
             return False
         # 点「领取奖励」
         for _ in range(3):
@@ -3383,9 +4679,11 @@ class DateCraft(CustomAction):
             if g is not None and g.hit:
                 gb = _box_center(g)
                 _click(ctrl, gb[0], gb[1], 3.0)
-                return True
+                break
             # 弹窗仍在但按钮 OCR 失败 → 点兜底坐标
             _click(ctrl, 640, 643, 3.0)
+        # 领取后会出现「获得物品」弹窗；等它关闭再进入下一轮
+        self._wait_craft_ready(context, ctrl, timeout=10)
         return True
 
     def _back_to_city(self, context, ctrl):
@@ -3398,6 +4696,203 @@ class DateCraft(CustomAction):
                 _log("已返回约会城市")
                 return True
         _log("返回约会城市失败（可能仍停留原页）")
+        return False
+
+
+@AgentServer.custom_action("约会兼职")
+class DatePartTime(CustomAction):
+    """约会·城市兼职（2026-12-02 实机校准）。
+
+    主界面/约会城市 → 底部「兼职」图标 (1000,675)
+    →兼职页（标题含「兼职」）；已有「距离兼职结束」→ 跳过
+    →按体力选：饰品店 2 小时（15 体力）优先；不够再玩偶店 1 小时（10 体力）
+    →选列表第一份匹配工作 →「开始兼职」→ 返回约会城市。
+
+    3.7.5 实测：旧坐标 (1000,715) 点在按钮文字下方无响应；1h/2h 消耗
+    体力为 10/15（不是旧记录的 10/20/40），4 小时档本次未出现。
+    """
+
+    DATE_CARD = (930, 430)
+    PARTTIME_BTN = (1000, 675)
+    BACK = (55, 37)
+    STORES = {
+        "饰品店": (50, 210),
+        "玩偶店": (50, 380),
+        "花店": (50, 510),
+        "豪华餐厅": (50, 640),
+    }
+
+    def run(self, context, argv) -> bool:
+        ctrl = context.tasker.controller
+        if ctrl is None:
+            return False
+        if not self._enter_city(context, ctrl):
+            _log("约会兼职：未进入约会城市，结束")
+            return True
+        if not self._open_parttime(context, ctrl):
+            _log("约会兼职：未进入兼职页，结束")
+            return True
+        if self._active(context, ctrl):
+            _log("约会兼职：已有兼职进行中，跳过")
+            self._back_to_city(context, ctrl)
+            return True
+        if self._completed(context, ctrl):
+            _log("约会兼职：检测到已完成，领取奖励")
+            if self._claim_reward(context, ctrl):
+                _log("约会兼职：奖励领取完成")
+            else:
+                _log("约会兼职：奖励领取未确认")
+            self._back_to_city(context, ctrl)
+            return True
+
+        stamina = self._stamina(context, ctrl)
+        _log(f"约会兼职：当前体力 {stamina}/132")
+        started = False
+        if stamina >= 15:
+            started = self._start_job(context, ctrl, "饰品店", "2小时", 15)
+        if not started and self._active(context, ctrl):
+            started = True
+        if not started and stamina >= 10:
+            _log("约会兼职：2小时未开始，尝试玩偶店 1小时")
+            started = self._start_job(context, ctrl, "玩偶店", "1小时", 10)
+        if started:
+            _log("约会兼职：已开始")
+        else:
+            _log("约会兼职：未能开始（体力不足或界面不匹配）")
+        self._back_to_city(context, ctrl)
+        return True
+
+    # ---- 导航 ----
+
+    def _enter_city(self, context, ctrl):
+        """已在约会城市则直接复用；否则回主界面→约会卡片。"""
+        img = _shot(ctrl)
+        if img is not None:
+            t = _hit(context, img, "约会_城市标题")
+            if t is not None and t.hit:
+                return True
+            t = _hit(context, img, "约会_兼职页标题")
+            if t is not None and t.hit:
+                _click(ctrl, *self.BACK, 3.0)
+                img = _shot(ctrl)
+                t = _hit(context, img, "约会_城市标题") if img is not None else None
+                if t is not None and t.hit:
+                    return True
+            t = _hit(context, img, "约会_手工页标题") if img is not None else None
+            if t is not None and t.hit:
+                _click(ctrl, *self.BACK, 3.0)
+                img = _shot(ctrl)
+                t = _hit(context, img, "约会_城市标题") if img is not None else None
+                if t is not None and t.hit:
+                    return True
+        if not _ensure_main_screen(context, ctrl):
+            return False
+        for _ in range(3):
+            _click(ctrl, *self.DATE_CARD, 5.0)
+            img = _shot(ctrl)
+            if img is not None:
+                t = _hit(context, img, "约会_城市标题")
+                if t is not None and t.hit:
+                    _log("约会兼职：已进入约会城市")
+                    return True
+        return False
+
+    def _open_parttime(self, context, ctrl):
+        for _ in range(3):
+            img = _shot(ctrl)
+            if img is None:
+                time.sleep(1.0)
+                continue
+            d = _hit(context, img, "约会_兼职页标题")
+            if d is not None and d.hit:
+                return True
+            _click(ctrl, *self.PARTTIME_BTN, 2.5)
+            time.sleep(1.0)
+        return False
+
+    def _back_to_city(self, context, ctrl):
+        for _ in range(3):
+            _click(ctrl, *self.BACK, 3.0)
+            img = _shot(ctrl)
+            if img is not None and _hit(context, img, "约会_城市标题") is not None and _hit(context, img, "约会_城市标题").hit:
+                _log("约会兼职：已返回约会城市")
+                return True
+        _log("约会兼职：返回约会城市失败")
+        return False
+
+    # ---- 识别/操作 ----
+
+    def _active(self, context, ctrl):
+        img = _shot(ctrl)
+        d = _hit(context, img, "约会_兼职进行中") if img is not None else None
+        return d is not None and d.hit
+
+    def _completed(self, context, ctrl):
+        img = _shot(ctrl)
+        d = _hit(context, img, "约会_兼职完成") if img is not None else None
+        return d is not None and d.hit
+
+    def _claim_reward(self, context, ctrl):
+        """领取已完成兼职：领取奖励→关闭「获得物品」→确认完成标记消失。"""
+        clicked = False
+        for _ in range(3):
+            img = _shot(ctrl)
+            d = _hit(context, img, "约会_兼职领取奖励") if img is not None else None
+            if d is not None and d.hit:
+                c = _box_center(d)
+                _click(ctrl, c[0] if c else 1170, c[1] if c else 675, 2.5)
+                clicked = True
+                break
+            time.sleep(1.0)
+        if not clicked:
+            _click(ctrl, 1170, 675, 2.5)
+
+        for _ in range(8):
+            img = _shot(ctrl)
+            if img is None:
+                time.sleep(1.0)
+                continue
+            d = _hit(context, img, "约会_兼职获得物品继续")
+            if d is not None and d.hit:
+                c = _box_center(d)
+                _click(ctrl, c[0] if c else 640, c[1] if c else 660, 1.5)
+                continue
+            d = _hit(context, img, "约会_兼职完成")
+            if d is None or not d.hit:
+                return True
+            time.sleep(1.0)
+        return False
+
+    def _stamina(self, context, ctrl):
+        img = _shot(ctrl)
+        if img is None:
+            return -1
+        d = _hit(context, img, "约会_兼职体力")
+        if d is None or not d.hit:
+            return -1
+        m = re.search(r"(\d+)\s*/\s*(\d+)", _dtext(d))
+        return int(m.group(1)) if m else -1
+
+    def _start_job(self, context, ctrl, store, hours, cost):
+        _log(f"约会兼职：尝试 {store} · {hours}（需 {cost} 体力）")
+        _click(ctrl, *self.STORES[store], 2.0)
+        # 列表首张工作卡默认选中：饰品店首张=2小时/15，玩偶店首张=1小时/10。
+        # 不用 OCR「2 小时」：游戏内是全角「２」，会匹配失败。
+        _click(ctrl, 1050, 200, 1.5)
+
+        img = _shot(ctrl)
+        d = _hit(context, img, "约会_点开始") if img is not None else None
+        if d is not None and d.hit:
+            c = _box_center(d)
+            if c:
+                _click(ctrl, c[0], c[1], 3.0)
+            else:
+                _click(ctrl, 1180, 675, 3.0)
+        else:
+            _click(ctrl, 1180, 675, 3.0)
+
+        if wait_hit(context, ctrl, "约会_兼职进行中", 8) is not None:
+            return True
         return False
 
 

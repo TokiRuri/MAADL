@@ -186,6 +186,24 @@
 </div>
 
 <div class="card">
+  <h2>无尽回廊 · 普通模式</h2>
+  <div class="desc">
+    自动进入活动→进入副本→出击→等待加载与自动战斗；胜利点继续进入下一关，失败回无尽回廊界面。
+    <b>失败结束次数</b>：累计失败达到该次数后退出无尽回廊，返回活动界面并继续下一个日常模板（默认 3）。
+  </div>
+  <div class="slot-row">
+    <div class="label">失败结束次数</div>
+    <div class="slot-opts">
+      <input id="endless-fail-limit" type="number" min="1" max="9" value="3"
+        style="flex:1;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px;font-size:15px;font-family:inherit">
+      <span style="font-size:13px;color:var(--muted);align-self:center">累计失败 N 次结束，不无限死磕</span>
+      <button class="ghost" style="flex:0 0 auto" onclick="saveEndless()">保存</button>
+    </div>
+  </div>
+  <div class="actions"><span id="endless-msg" style="font-size:13px;color:var(--ok)"></span></div>
+</div>
+
+<div class="card">
   <h2>约会 · 料理烹饪</h2>
   <div class="desc">
     自动进约会城市→料理→翻到所选餐厅→选食物→材料「不足」自动跳过→开始烹饪连点→返回城市。
@@ -310,6 +328,7 @@ async function loadConfig() {
     document.getElementById("kb-exchange").checked = !!data.park.kabbalah_exchange;
     document.getElementById("th-times").value = data.park.theater_times || 1;
     document.getElementById("th-exchange").checked = data.park.theater_exchange !== false;
+    document.getElementById("endless-fail-limit").value = data.park.endless_fail_limit || 3;
     cookMenus = data.park.cook_menus || cookMenus;
     cookShop = data.park.cook_shop || "面包店";
     cookTimes = data.park.cook_times || 1;
@@ -332,7 +351,7 @@ async function loadConfig() {
   }
 }
 
-let kbGrades = ["D"];
+let kbGrades = [];
 const KB_ALL = ["SSS", "SS", "S", "A", "B", "C", "D"];
 
 function renderKbGrades() {
@@ -359,11 +378,6 @@ async function saveKabbalah() {
     st.style.color = "#ff6b6b";
     return;
   }
-  if (!kbGrades.length) {
-    st.textContent = "✗ 至少勾选一个等级";
-    st.style.color = "#ff6b6b";
-    return;
-  }
   const r = await fetch("/api/park", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -377,7 +391,8 @@ async function saveKabbalah() {
     })
   });
   const data = await r.json();
-  st.textContent = data.ok ? `✓ 已保存：等级 ${data.park.kabbalah_grades.join("/")} · 次数 ${data.park.kabbalah_times} · 兑换 ${data.park.kabbalah_exchange ? "开" : "关"}` : "✗ 保存失败";
+  const gradeText = data.park.kabbalah_grades.length ? data.park.kabbalah_grades.join("/") : "未选择（跳过）";
+  st.textContent = data.ok ? `✓ 已保存：等级 ${gradeText} · 次数 ${data.park.kabbalah_times} · 兑换 ${data.park.kabbalah_exchange ? "开" : "关"}` : "✗ 保存失败";
   st.style.color = data.ok ? "var(--ok)" : "#ff6b6b";
   setTimeout(() => st.textContent = "", 4000);
 }
@@ -567,6 +582,35 @@ async function saveTheater() {
   });
   const data = await r.json();
   st.textContent = data.ok ? `✓ 已保存：场数 ${data.park.theater_times} · 兑换 ${data.park.theater_exchange ? "开" : "关"}` : "✗ 保存失败";
+  st.style.color = data.ok ? "var(--ok)" : "#ff6b6b";
+  setTimeout(() => st.textContent = "", 4000);
+}
+
+async function saveEndless() {
+  const limit = parseInt(document.getElementById("endless-fail-limit").value, 10);
+  const st = document.getElementById("endless-msg");
+  if (isNaN(limit) || limit < 1 || limit > 9) {
+    st.textContent = "✗ 失败结束次数请填 1~9";
+    st.style.color = "#ff6b6b";
+    return;
+  }
+  const r = await fetch("/api/park", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      mode: parkMode,
+      max_stages: parseInt(document.getElementById("park-max-stages").value, 10) || 3,
+      volume: parseInt(document.getElementById("park-volume").value, 10) || 6,
+      grades: kbGrades,
+      kabbalah_times: parseInt(document.getElementById("kb-times").value, 10) || 3,
+      kabbalah_exchange: document.getElementById("kb-exchange").checked,
+      theater_times: parseInt(document.getElementById("th-times").value, 10) || 1,
+      theater_exchange: document.getElementById("th-exchange").checked,
+      endless_fail_limit: limit
+    })
+  });
+  const data = await r.json();
+  st.textContent = data.ok ? `✓ 已保存：累计失败 ${data.park.endless_fail_limit} 次结束` : "✗ 保存失败";
   st.style.color = data.ok ? "var(--ok)" : "#ff6b6b";
   setTimeout(() => st.textContent = "", 4000);
 }

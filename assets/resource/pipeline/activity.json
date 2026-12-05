@@ -207,6 +207,85 @@
         ]
     },
 
+    // ============ 无尽回廊（2026-12-01 实机校准中） ============
+    "无尽回廊_标题": {
+        "recognition": "OCR",
+        "expected": ["无尽回廊"],
+        "roi": [120, 35, 620, 90]
+    },
+    "无尽回廊_进入副本": {
+        "recognition": "OCR",
+        "expected": ["进入副本"],
+        "roi": [980, 610, 300, 110]
+    },
+    "无尽回廊_普通模式": {
+        "recognition": "OCR",
+        "expected": ["普通模式"],
+        "roi": [0, 120, 180, 480]
+    },
+    "无尽回廊_出击": {
+        "recognition": "OCR",
+        "expected": ["出击"],
+        "roi": [1040, 610, 240, 110]
+    },
+    "无尽回廊_作战准备": {
+        "recognition": "OCR",
+        "expected": ["我的队伍"],
+        "roi": [0, 90, 320, 90]
+    },
+    "无尽回廊_战斗中": {
+        "recognition": "OCR",
+        "expected": ["自动"],
+        "roi": [400, 15, 240, 100]
+    },
+    // 战斗 HUD 快速模板：顶部中央「自动」按钮（720p ADB 原生帧裁剪，
+    // 背景涂绿屏蔽；战斗中稳定出现，胜利结算后消失）。OCR 仍作兜底。
+    "无尽回廊_战斗HUD": {
+        "recognition": "TemplateMatch",
+        "template": "daily/endless_battle_auto.png",
+        "green_mask": true,
+        "roi": [450, 0, 220, 110],
+        "threshold": 0.8
+    },
+    "无尽回廊_战斗胜利": {
+        "recognition": "OCR",
+        "expected": ["战斗胜利"],
+        "roi": [0, 0, 700, 220]
+    },
+    "无尽回廊_战斗失败": {
+        "recognition": "OCR",
+        "expected": ["战斗失败"],
+        "roi": [0, 0, 1280, 420]
+    },
+    "无尽回廊_继续": {
+        "recognition": "OCR",
+        "expected": ["点击屏幕继续"],
+        "roi": [880, 640, 400, 80]
+    },
+    // 新周期提示（2026-12-03 3.7.6 新周期实机）：
+    // 「新的周期已经开始…第 1 层 / 直通高层」；直通高层会降低收益，
+    // 用「直通高层」按钮作识别特征，agent 默认选择「第 1 层」(421,495)。
+    "无尽回廊_新周期提示": {
+        "recognition": "OCR",
+        "expected": ["直通高层"],
+        "roi": [700, 440, 360, 110]
+    },
+    "无尽回廊_通关提示": {
+        "recognition": "OCR",
+        "expected": ["已经通关100层"],
+        "roi": [200, 150, 900, 400]
+    },
+    "无尽回廊_系统确定": {
+        "recognition": "OCR",
+        "expected": ["确定"],
+        "roi": [480, 440, 320, 150]
+    },
+    "无尽回廊_无法出战": {
+        "recognition": "OCR",
+        "expected": ["无法出战"],
+        "roi": [0, 260, 900, 360]
+    },
+
     // ============ 精灵试炼（每天 3 个随机对手，全部实机校准） ============
     //
     // 实测流程（2026-11-23）：
@@ -543,7 +622,7 @@
         ],
         "threshold": 0.8
     },
-    // C 级卡（撒旦/暴走机甲等，Lv.40；模板 11-30 从列表实裁）
+    // C 级卡（暴走机甲 Lv.40；2026-12-04 从 3.7.6 当前 C 卡重裁）
     "夏拉姆_等级C": {
         "recognition": "TemplateMatch",
         "template": "daily/kabbalah_grade_c.png",
@@ -553,7 +632,30 @@
             480,
             240
         ],
-        "threshold": 0.8
+        "threshold": 0.85
+    },
+    // SS/SSS 级卡（2026-12-04 从 3.7.6 列表实裁；SS 两个 S+倒计时，SSS 三个 S+无倒计时）
+    "夏拉姆_等级SS": {
+        "recognition": "TemplateMatch",
+        "template": "daily/kabbalah_grade_ss.png",
+        "roi": [
+            400,
+            380,
+            480,
+            240
+        ],
+        "threshold": 0.85
+    },
+    "夏拉姆_等级SSS": {
+        "recognition": "TemplateMatch",
+        "template": "daily/kabbalah_grade_sss.png",
+        "roi": [
+            400,
+            380,
+            480,
+            240
+        ],
+        "threshold": 0.85
     },
 
     // 组队设置弹窗：仅好友和社团成员可见（第一项）
@@ -753,6 +855,19 @@
             55
         ]
     },
+    // 战斗 HUD 右上角齿轮/退出图标（3.7.5 稳定；结算/房间消失）
+    // 用途：倒计时 OCR 偶发失败时仍能判断“仍在战斗”，避免停止技能点击
+    "夏拉姆_战斗HUD": {
+        "recognition": "TemplateMatch",
+        "template": "daily/kabbalah_battle_hud.png",
+        "roi": [
+            1160,
+            0,
+            120,
+            65
+        ],
+        "threshold": 0.8
+    },
     // 联机·房间页点「战斗开始」后弹出的「精灵选择」弹窗
     // （11-30 录屏实锤：不处理此弹窗会一直卡在房间→解散弹回）
     "夏拉姆_精灵选择弹窗": {
@@ -834,6 +949,25 @@
         "recognition": "DirectHit",
         "next": [
             "夏拉姆符石挑战循环"
+        ],
+        "timeout": 30000
+    },
+
+    // 无尽回廊 agent 全流程入口
+    "无尽回廊循环": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "无尽回廊",
+        "custom_action_param": {},
+        "timeout": 3600000,
+        "focus": {
+            "Node.Action.Starting": "开始无尽回廊……"
+        }
+    },
+    "子流程_无尽回廊": {
+        "recognition": "DirectHit",
+        "next": [
+            "无尽回廊循环"
         ],
         "timeout": 30000
     },
@@ -1184,6 +1318,21 @@
         ]
     },
 
+    // 「烹饪5次」按钮（饮品店/豪华餐厅右上；材料只够 5 次时显示）
+    "约会_烹饪5次": {
+        "recognition": "OCR",
+        "expected": [
+            "烹饪5次",
+            "烹饪５次"
+        ],
+        "roi": [
+            1090,
+            595,
+            190,
+            60
+        ]
+    },
+
     // 「烹饪1次」按钮（饮品店/豪华餐厅右下）
     "约会_烹饪1次": {
         "recognition": "OCR",
@@ -1301,6 +1450,35 @@
         ]
     },
 
+    // 「制作5次」按钮（同一位置；材料只够 5 次时游戏显示 5 次）
+    "约会_手工制作5次": {
+        "recognition": "OCR",
+        "expected": [
+            "制作5次"
+        ],
+        "roi": [
+            1090,
+            590,
+            190,
+            60
+        ]
+    },
+
+    // 手工/料理材料面板顶部的能力需求行，例如「魅力 47/90 灵巧 26/90」
+    // 用于在制作前拦截能力不足（打工兼职可提升能力）
+    "约会_能力需求": {
+        "recognition": "OCR",
+        "expected": [
+            "\\d+\\s*/\\s*\\d+"
+        ],
+        "roi": [
+            780,
+            200,
+            500,
+            110
+        ]
+    },
+
     // 单「制作」按钮（部分物品只有单个制作按钮）
     "约会_手工制作": {
         "recognition": "OCR",
@@ -1360,6 +1538,26 @@
         "recognition": "DirectHit",
         "next": [
             "约会手工循环"
+        ],
+        "timeout": 30000
+    },
+
+    // 约会兼职 agent 入口（CustomAction 全流程）
+    "约会兼职循环": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "约会兼职",
+        "custom_action_param": {},
+        "timeout": 600000,
+        "focus": {
+            "Node.Action.Starting": "开始约会兼职……"
+        }
+    },
+
+    "子流程_约会兼职": {
+        "recognition": "DirectHit",
+        "next": [
+            "约会兼职循环"
         ],
         "timeout": 30000
     },
