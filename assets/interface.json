@@ -1,21 +1,20 @@
 {
     // MAADL 项目接口定义（ProjectInterface V2 协议）
-    // 文档：https://maafw.xyz/docs/3.3-ProjectInterfaceV2
+    // 2026-12-07 起：日常各步骤独立成任务（勾选即执行），设置全部为下拉/开关/复选。
+
     "interface_version": 2,
     "name": "MAADL",
-    "version": "0.4.2",
+    "version": "0.4.3",
     "description": "《约战：精灵再临》怀旧版 日常与推图助手，基于 MaaFramework 图像识别框架。",
     "contact": "GitHub Issues | 游戏怀旧版官群 611900916",
     "license": "MIT",
-    "welcome": "欢迎使用 MAADL！\n\n使用前请确认：\n1. 模拟器分辨率已设置为 **1280x720（16:9）**\n2. 模拟器 ADB 调试已开启\n3. 游戏已登录并可进入主界面\n\n全部设置在各任务右侧的齿轮里修改。",
-    // 项目仓库地址（用于版本更新检查）
+    "welcome": "欢迎使用 MAADL！\n\n使用前请确认：\n1. 模拟器分辨率已设置为 **1280x720（16:9）**\n2. 模拟器 ADB 调试已开启\n3. 游戏已登录并可进入主界面\n\n日常各玩法已拆成独立任务：勾选要做的任务即可，参数在任务右侧齿轮里选。",
     "github": "https://github.com/TokiRuri/MAADL",
     "controller": [
         {
             "name": "Adb",
             "label": "安卓模拟器 / 设备",
             "type": "Adb",
-            // 截图统一缩放到短边 720，与模板图制作规范一致
             "display_short_side": 720,
             "description": "支持雷电、UU、MuMu 等模拟器及安卓真机。\n\n**请将模拟器分辨率设为 1280x720（DPI 240）**。\n雷电模拟器默认端口 `5555`；UU 模拟器请在设置/问题诊断页查看 ADB 端口。"
         }
@@ -37,95 +36,163 @@
             "description": "启动游戏并关闭登录弹窗，确认进入主界面。"
         },
         {
-            "name": "清日常",
-            "entry": "任务_清日常",
-            "option": [
-                "日常顺序",
-                "剧情模式",
-                "剧情卷号",
-                "剧情关数上限",
-                "夏拉姆等级",
-                "夏拉姆次数",
-                "夏拉姆兑换",
-                "竞技场次数",
-                "副本名",
-                "副本级别",
-                "副本次数",
-                "无尽失败上限",
-                "剧场次数",
-                "剧场兑换",
-                "料理店铺",
-                "料理食物",
-                "料理次数",
-                "手工分类",
-                "手工物品",
-                "手工次数"
-            ],
-            "description": "按设置里的顺序依次执行日常子流程（签到、补给站、邮件、联络、社团、研发中心、次元入侵、追猎、特训、竞技场、世界之眼、魔女日程、每日副本、精灵试炼、夏拉姆、无尽回廊、约会料理等），每一步前自动回主界面。\n所有参数都在本任务的齿轮设置里。建议与「启动游戏」一起勾选。"
+            "name": "社团",
+            "entry": "执行_社团",
+            "description": "社团空投补给（自动跳过付费项）。"
         },
         {
-            "name": "剧情关卡推图",
+            "name": "研发中心",
+            "entry": "执行_研发中心",
+            "description": "研发中心任务奖励领取。"
+        },
+        {
+            "name": "竞技场",
+            "entry": "设置_竞技场_次数",
+            "option": [
+                "竞技场次数"
+            ],
+            "description": "竞技场比赛（自动战斗+结算推进+作战奖励领取）。"
+        },
+        {
+            "name": "世界之眼",
+            "entry": "执行_世界之眼",
+            "description": "世界之眼采集已满领取 + 快速探索。"
+        },
+        {
+            "name": "魔女日程",
+            "entry": "执行_魔女日程",
+            "description": "魔女日程奖励/日常/周常领取。"
+        },
+        {
+            "name": "追猎计划",
+            "entry": "执行_追猎",
+            "description": "追猎计划作战奖励领取。"
+        },
+        {
+            "name": "次元入侵",
+            "entry": "执行_次元入侵",
+            "description": "次元入侵（活动未开自动跳过）。"
+        },
+        {
+            "name": "特训矩阵",
+            "entry": "执行_特训",
+            "description": "特训矩阵挑战。"
+        },
+        {
+            "name": "签到",
+            "entry": "执行_签到",
+            "description": "每日签到。"
+        },
+        {
+            "name": "精灵试炼",
+            "entry": "执行_精灵试炼",
+            "description": "精灵试炼 3 个对手（自动战斗）。"
+        },
+        {
+            "name": "补给站",
+            "entry": "执行_补给站",
+            "description": "补给站培养专区/月卡领取。"
+        },
+        {
+            "name": "邮件",
+            "entry": "执行_邮件",
+            "description": "邮件一键领取。"
+        },
+        {
+            "name": "联络",
+            "entry": "执行_联络",
+            "description": "联络一键领取。"
+        },
+        {
+            "name": "每日副本",
+            "entry": "设置_副本_名称",
+            "option": [
+                "副本名",
+                "副本级别",
+                "副本次数"
+            ],
+            "description": "每日副本（作战中心→日常页签）。"
+        },
+        {
+            "name": "夏拉姆符石挑战",
+            "entry": "设置_夏拉姆_重置",
+            "option": [
+                "夏拉姆等级",
+                "夏拉姆次数",
+                "夏拉姆兑换"
+            ],
+            "description": "夏拉姆符石挑战（玩家自选等级，不自动兜底）。"
+        },
+        {
+            "name": "无尽回廊",
+            "entry": "设置_无尽_失败上限",
+            "option": [
+                "无尽失败上限"
+            ],
+            "description": "无尽回廊普通模式自动连战，失败达上限结束。"
+        },
+        {
+            "name": "约会料理",
+            "entry": "设置_料理_店铺",
+            "option": [
+                "料理菜单",
+                "料理次数"
+            ],
+            "description": "约会·料理烹饪（材料/能力不足自动跳过）。"
+        },
+        {
+            "name": "约会手工",
+            "entry": "设置_手工_分类",
+            "option": [
+                "手工菜单",
+                "手工次数"
+            ],
+            "description": "约会·手工制作（材料/能力不足自动跳过）。"
+        },
+        {
+            "name": "约会兼职",
+            "entry": "执行_兼职",
+            "description": "约会·城市兼职（已有兼职/体力不足跳过）。"
+        },
+        {
+            "name": "剧场番外挑战",
+            "entry": "设置_剧场_次数",
+            "option": [
+                "剧场次数",
+                "剧场兑换"
+            ],
+            "description": "剧场·番外（雷霆圣堂 BOSS 战）。"
+        },
+        {
+            "name": "剧情推图（整卷）",
+            "entry": "设置_剧情_模式",
+            "option": [
+                "剧情模式",
+                "剧情卷号",
+                "剧情关数上限"
+            ],
+            "description": "按卷号自动推图（黑星节点循环战斗，最多 N 关）。"
+        },
+        {
+            "name": "剧情关卡推图（指定关卡）",
             "entry": "StoryFarming",
             "option": [
                 "关卡选择",
                 "推图次数上限",
                 "编队助战"
             ],
-            "description": "自动进入指定剧情关卡循环战斗（利用游戏内自动战斗），体力不足自动停止。\n需填写章节号和关卡号，如章节 7、关卡 10 即反复刷 7-10。\n建议与「启动游戏」一起勾选，会先确认进入主界面。"
+            "description": "反复刷当前章节的指定关卡（旧管线，刷单关用）。"
         },
         {
             "name": "冬雪乐园翻牌",
-            "entry": "任务_乐园",
+            "entry": "设置_乐园_普通槽",
             "option": [
                 "普通奖励槽位",
                 "大奖奖励槽位"
             ],
-            "description": "冬雪乐园·奇妙车惊喜翻牌：自动设置通关奖励槽位、翻牌进层、钥匙耗尽自动领邮箱溢出补给，全部耗尽后停止。\n活动期间可用，建议与「启动游戏」一起勾选。"
-        },
-        {
-            "name": "剧场番外挑战",
-            "entry": "任务_剧场",
-            "option": [
-                "剧场次数",
-                "剧场兑换"
-            ],
-            "description": "剧场·番外（万由里裁决·雷霆圣堂 BOSS 战）：自动开始战斗、编队出击、自动战斗监控胜负，打完配置次数后自动兑换贡献奖励（100/200 档）并回主界面。\n剩余次数 5/周（周一重置），次数耗尽时自动跳过。"
-        },
-        {
-            "name": "无尽回廊",
-            "entry": "任务_无尽",
-            "option": [
-                "无尽失败上限"
-            ],
-            "description": "无尽回廊·普通模式：自动进入活动→进入副本→出击→等待加载与自动战斗，胜利点继续进入下一关；失败回无尽回廊界面，累计失败次数达到设置值后结束并返回活动界面。\n竞速模式需先通关普通模式，本任务只跑普通模式。"
-        },
-        {
-            "name": "约会料理",
-            "entry": "任务_料理",
-            "option": [
-                "料理店铺",
-                "料理食物",
-                "料理次数"
-            ],
-            "description": "约会·料理烹饪：自动进约会城市→料理→翻到设置的餐厅→选中设置的食物→材料不足自动跳过→烹饪连点→返回约会城市。"
-        },
-        {
-            "name": "约会手工",
-            "entry": "任务_手工",
-            "option": [
-                "手工分类",
-                "手工物品",
-                "手工次数"
-            ],
-            "description": "约会·手工制作：自动进约会城市→手工→翻到设置的分类→选中设置的物品→材料不足自动跳过→制作（自动完成无需连点）→返回约会城市。"
-        },
-        {
-            "name": "约会兼职",
-            "entry": "约会兼职循环",
-            "description": "约会·城市兼职：自动进入约会城市→兼职→检测是否已有兼职进行中→按体力选择饰品店 2 小时（≥15）或玩偶店 1 小时（≥10）→选工作→开始兼职→返回约会城市。\n已有兼职进行中或体力不足时自动跳过；可加入日常调度。"
+            "description": "冬雪乐园·奇妙车翻牌（活动期间可用）。"
         }
     ],
-    // Python Agent：为清日常/夏拉姆/无尽回廊/约会等复杂流程提供自定义动作
     "agent": {
         "child_exec": "python",
         "child_args": [
@@ -133,49 +200,2464 @@
         ]
     },
     "option": {
-        // ---------- 剧情关卡推图（旧管线） ----------
-        "关卡选择": {
-            "type": "input",
-            "label": "目标关卡",
-            "description": "填写要刷的关卡号，对应章节地图上节点的 N-M 标注中的 M。\n例如关卡 10 = 反复刷当前章节的 7-10。\n脚本会自动进入当前进度章节；要刷其他章节请先手动停在该章节地图。",
-            "inputs": [
+        "竞技场次数": {
+            "type": "select",
+            "label": "竞技场次数",
+            "description": "每日想打几把竞技场；0 = 不打。",
+            "default_case": "2 把",
+            "cases": [
                 {
-                    "name": "关卡号",
-                    "label": "关卡号",
-                    "description": "地图节点 N-M 标注中的 M，如 10 表示 7-10",
-                    "default": "10",
-                    "pipeline_type": "string",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "关卡号必须是数字，如 10"
+                    "name": "0 把",
+                    "pipeline_override": {
+                        "设置_竞技场_次数": {
+                            "custom_action_param": {
+                                "file": "arena",
+                                "key": "battles_per_day",
+                                "value": 0
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "1 把",
+                    "pipeline_override": {
+                        "设置_竞技场_次数": {
+                            "custom_action_param": {
+                                "file": "arena",
+                                "key": "battles_per_day",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "2 把",
+                    "pipeline_override": {
+                        "设置_竞技场_次数": {
+                            "custom_action_param": {
+                                "file": "arena",
+                                "key": "battles_per_day",
+                                "value": 2
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "3 把",
+                    "pipeline_override": {
+                        "设置_竞技场_次数": {
+                            "custom_action_param": {
+                                "file": "arena",
+                                "key": "battles_per_day",
+                                "value": 3
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "4 把",
+                    "pipeline_override": {
+                        "设置_竞技场_次数": {
+                            "custom_action_param": {
+                                "file": "arena",
+                                "key": "battles_per_day",
+                                "value": 4
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "5 把",
+                    "pipeline_override": {
+                        "设置_竞技场_次数": {
+                            "custom_action_param": {
+                                "file": "arena",
+                                "key": "battles_per_day",
+                                "value": 5
+                            }
+                        }
+                    }
                 }
-            ],
-            "pipeline_override": {
-                "剧情_选关卡节点": {
-                    "expected": [
-                        "\\d+-{关卡号}"
-                    ]
-                }
-            }
+            ]
         },
-        "编队助战": {
+        "副本名": {
+            "type": "select",
+            "label": "副本名称",
+            "description": "每日副本名称。",
+            "default_case": "经验大作战",
+            "cases": [
+                {
+                    "name": "经验大作战",
+                    "pipeline_override": {
+                        "设置_副本_名称": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "stage_name",
+                                "value": "经验大作战"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "金币大作战",
+                    "pipeline_override": {
+                        "设置_副本_名称": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "stage_name",
+                                "value": "金币大作战"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "祈愿大作战",
+                    "pipeline_override": {
+                        "设置_副本_名称": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "stage_name",
+                                "value": "祈愿大作战"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "副本级别": {
+            "type": "select",
+            "label": "副本级别",
+            "description": "每日副本难度。",
+            "default_case": "深渊",
+            "cases": [
+                {
+                    "name": "初级",
+                    "pipeline_override": {
+                        "设置_副本_级别": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "level",
+                                "value": "初级"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "中级",
+                    "pipeline_override": {
+                        "设置_副本_级别": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "level",
+                                "value": "中级"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "高级",
+                    "pipeline_override": {
+                        "设置_副本_级别": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "level",
+                                "value": "高级"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "地狱",
+                    "pipeline_override": {
+                        "设置_副本_级别": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "level",
+                                "value": "地狱"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "深渊",
+                    "pipeline_override": {
+                        "设置_副本_级别": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "level",
+                                "value": "深渊"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "噩梦",
+                    "pipeline_override": {
+                        "设置_副本_级别": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "level",
+                                "value": "噩梦"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "副本次数": {
+            "type": "select",
+            "label": "副本次数",
+            "description": "本轮最多打几次。",
+            "default_case": "1 次",
+            "cases": [
+                {
+                    "name": "1 次",
+                    "pipeline_override": {
+                        "设置_副本_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "times",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "2 次",
+                    "pipeline_override": {
+                        "设置_副本_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "times",
+                                "value": 2
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "3 次",
+                    "pipeline_override": {
+                        "设置_副本_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "times",
+                                "value": 3
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "5 次",
+                    "pipeline_override": {
+                        "设置_副本_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "times",
+                                "value": 5
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "夏拉姆等级": {
+            "type": "checkbox",
+            "label": "夏拉姆挑战等级",
+            "description": "勾选想打的等级（可多选）；一个都不勾 = 跳过夏拉姆。",
+            "default_case": [
+                "C",
+                "D"
+            ],
+            "min_count": 0,
+            "cases": [
+                {
+                    "name": "SSS",
+                    "pipeline_override": {
+                        "设置_夏拉姆_SSS": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "grade_add",
+                                "value": "SSS",
+                                "on": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "SS",
+                    "pipeline_override": {
+                        "设置_夏拉姆_SS": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "grade_add",
+                                "value": "SS",
+                                "on": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "S",
+                    "pipeline_override": {
+                        "设置_夏拉姆_S": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "grade_add",
+                                "value": "S",
+                                "on": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "A",
+                    "pipeline_override": {
+                        "设置_夏拉姆_A": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "grade_add",
+                                "value": "A",
+                                "on": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "B",
+                    "pipeline_override": {
+                        "设置_夏拉姆_B": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "grade_add",
+                                "value": "B",
+                                "on": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "C",
+                    "pipeline_override": {
+                        "设置_夏拉姆_C": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "grade_add",
+                                "value": "C",
+                                "on": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "D",
+                    "pipeline_override": {
+                        "设置_夏拉姆_D": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "grade_add",
+                                "value": "D",
+                                "on": true
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "夏拉姆次数": {
+            "type": "select",
+            "label": "夏拉姆次数",
+            "description": "本轮最多挑战几场（胜利消耗符石卡）。",
+            "default_case": "3 次",
+            "cases": [
+                {
+                    "name": "1 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "2 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 2
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "3 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 3
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "4 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 4
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "5 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 5
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "6 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 6
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "7 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 7
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "8 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 8
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "9 次",
+                    "pipeline_override": {
+                        "设置_夏拉姆_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_times",
+                                "value": 9
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "夏拉姆兑换": {
             "type": "switch",
-            "label": "编队页邀请好友助战",
-            "description": "进入编队页时点击右侧好友头像，随机邀请一位好友助战加入空位（好友助战精灵由游戏随机分配）。\n关闭则保持助战空位直接出击。",
-            "default_case": "Yes",
+            "label": "夏拉姆钥石兑换",
+            "description": "开启后把钥石兑换成符石。",
+            "default_case": "No",
             "cases": [
                 {
                     "name": "Yes",
                     "pipeline_override": {
-                        "剧情_编队助战": {
-                            "enabled": true
+                        "设置_夏拉姆_兑换": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_exchange",
+                                "value": true
+                            }
                         }
                     }
                 },
                 {
                     "name": "No",
                     "pipeline_override": {
-                        "剧情_编队助战": {
-                            "enabled": false
+                        "设置_夏拉姆_兑换": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "kabbalah_exchange",
+                                "value": false
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "无尽失败上限": {
+            "type": "select",
+            "label": "无尽回廊失败上限",
+            "description": "累计失败几次后结束。",
+            "default_case": "3 次",
+            "cases": [
+                {
+                    "name": "1 次",
+                    "pipeline_override": {
+                        "设置_无尽_失败上限": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "endless_fail_limit",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "2 次",
+                    "pipeline_override": {
+                        "设置_无尽_失败上限": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "endless_fail_limit",
+                                "value": 2
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "3 次",
+                    "pipeline_override": {
+                        "设置_无尽_失败上限": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "endless_fail_limit",
+                                "value": 3
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "4 次",
+                    "pipeline_override": {
+                        "设置_无尽_失败上限": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "endless_fail_limit",
+                                "value": 4
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "5 次",
+                    "pipeline_override": {
+                        "设置_无尽_失败上限": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "endless_fail_limit",
+                                "value": 5
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "剧场次数": {
+            "type": "select",
+            "label": "剧场番外次数",
+            "description": "本轮最多挑战几次（剩余次数不足自动少打）。",
+            "default_case": "1 次",
+            "cases": [
+                {
+                    "name": "1 次",
+                    "pipeline_override": {
+                        "设置_剧场_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "theater_times",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "2 次",
+                    "pipeline_override": {
+                        "设置_剧场_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "theater_times",
+                                "value": 2
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "3 次",
+                    "pipeline_override": {
+                        "设置_剧场_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "theater_times",
+                                "value": 3
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "4 次",
+                    "pipeline_override": {
+                        "设置_剧场_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "theater_times",
+                                "value": 4
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "5 次",
+                    "pipeline_override": {
+                        "设置_剧场_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "theater_times",
+                                "value": 5
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "剧场兑换": {
+            "type": "switch",
+            "label": "剧场贡献兑换",
+            "description": "打完自动兑换贡献奖励（100/200 档）。",
+            "default_case": "Yes",
+            "cases": [
+                {
+                    "name": "Yes",
+                    "pipeline_override": {
+                        "设置_剧场_兑换": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "theater_exchange",
+                                "value": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "No",
+                    "pipeline_override": {
+                        "设置_剧场_兑换": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "theater_exchange",
+                                "value": false
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "料理菜单": {
+            "type": "select",
+            "label": "料理菜单",
+            "description": "下拉选择店铺+食物（共 29 种）。",
+            "default_case": "面包店｜干面包",
+            "cases": [
+                {
+                    "name": "面包店｜干面包",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "干面包"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜牛奶面包",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "牛奶面包"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜奶酪蛋挞",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "奶酪蛋挞"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜黄油面包",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "黄油面包"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜布丁蛋糕",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "布丁蛋糕"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜黄豆粉面包",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "黄豆粉面包"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜炸薯球",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "炸薯球"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜抹茶蛋糕",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "抹茶蛋糕"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜糯米团子",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "糯米团子"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜草莓大福",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "草莓大福"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "面包店｜红豆年糕汤",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "面包店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "红豆年糕汤"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜清甜果汁",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "清甜果汁"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜蔬菜汁",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "蔬菜汁"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜糯米酒",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "糯米酒"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜水果布丁",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "水果布丁"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜布丁奶昔",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "布丁奶昔"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜牛奶可可",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "牛奶可可"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜薄荷抹茶",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "薄荷抹茶"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜绿色妖姬",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "绿色妖姬"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "饮品店｜薄荷绿茶",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "饮品店"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "薄荷绿茶"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜水果寿司",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "水果寿司"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜蔬菜蛋卷",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "蔬菜蛋卷"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜水果披萨",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "水果披萨"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜果蔬拼盘",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "果蔬拼盘"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜多层汉堡",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "多层汉堡"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜百味拉面",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "百味拉面"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜意式热狗",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "意式热狗"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜糯米甜豆腐",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "糯米甜豆腐"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "豪华餐厅｜果木烤肉排",
+                    "pipeline_override": {
+                        "设置_料理_店铺": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_shop",
+                                "value": "豪华餐厅"
+                            }
+                        },
+                        "设置_料理_食物": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_food",
+                                "value": "果木烤肉排"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "料理次数": {
+            "type": "select",
+            "label": "料理次数",
+            "description": "一轮做几次。",
+            "default_case": "1 次",
+            "cases": [
+                {
+                    "name": "1 次",
+                    "pipeline_override": {
+                        "设置_料理_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_times",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "5 次",
+                    "pipeline_override": {
+                        "设置_料理_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_times",
+                                "value": 5
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "10 次",
+                    "pipeline_override": {
+                        "设置_料理_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "cook_times",
+                                "value": 10
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "手工菜单": {
+            "type": "select",
+            "label": "手工菜单",
+            "description": "下拉选择分类+物品（共 27 种）。",
+            "default_case": "作品｜幸运头绳",
+            "cases": [
+                {
+                    "name": "作品｜幸运头绳",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "幸运头绳"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "作品｜白色发带",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "白色发带"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "作品｜蝴蝶结发带",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "蝴蝶结发带"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "作品｜小雏菊项圈",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "小雏菊项圈"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "作品｜蝴蝶结发卡",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "蝴蝶结发卡"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "作品｜猫咪发带",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "猫咪发带"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "作品｜樱花头绳",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "樱花头绳"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "作品｜命运手绳",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "命运手绳"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "作品｜松鼠发饰",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "作品"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "松鼠发饰"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜萌兔玩偶",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "萌兔玩偶"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜呆萌小马",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "呆萌小马"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜心形抱枕",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "心形抱枕"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜狐狸宝宝",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "狐狸宝宝"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜小猫宝宝",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "小猫宝宝"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜小狗挂件",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "小狗挂件"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜爱心小熊",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "爱心小熊"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜可爱小兔",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "可爱小兔"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "玩偶｜小羊公仔",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "玩偶"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "小羊公仔"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜米兰挂饰",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "米兰挂饰"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜浪漫紫罗兰",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "浪漫紫罗兰"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜混合玫瑰摆件",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "混合玫瑰摆件"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜桔梗手捧花",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "桔梗手捧花"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜满天星摆件",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "满天星摆件"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜花语花环",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "花语花环"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜蔷薇手捧花",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "蔷薇手捧花"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜郁金香摆件",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "郁金香摆件"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "花卉｜玫瑰摆件",
+                    "pipeline_override": {
+                        "设置_手工_分类": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_page",
+                                "value": "花卉"
+                            }
+                        },
+                        "设置_手工_物品": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_item",
+                                "value": "玫瑰摆件"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "手工次数": {
+            "type": "select",
+            "label": "手工次数",
+            "description": "一轮做几次。",
+            "default_case": "1 次",
+            "cases": [
+                {
+                    "name": "1 次",
+                    "pipeline_override": {
+                        "设置_手工_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_times",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "5 次",
+                    "pipeline_override": {
+                        "设置_手工_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_times",
+                                "value": 5
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "10 次",
+                    "pipeline_override": {
+                        "设置_手工_次数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "craft_times",
+                                "value": 10
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "剧情模式": {
+            "type": "select",
+            "label": "剧情模式",
+            "description": "剧情推图使用的模式。",
+            "default_case": "困难",
+            "cases": [
+                {
+                    "name": "剧情",
+                    "pipeline_override": {
+                        "设置_剧情_模式": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_mode",
+                                "value": "story"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "困难",
+                    "pipeline_override": {
+                        "设置_剧情_模式": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_mode",
+                                "value": "hard"
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "地狱",
+                    "pipeline_override": {
+                        "设置_剧情_模式": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_mode",
+                                "value": "hell"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "剧情卷号": {
+            "type": "select",
+            "label": "剧情卷号",
+            "description": "要推的章节卷号。",
+            "default_case": "第 6 卷",
+            "cases": [
+                {
+                    "name": "第 1 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 2 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 2
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 3 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 3
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 4 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 4
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 5 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 5
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 6 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 6
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 7 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 7
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 8 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 8
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 9 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 9
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 10 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 10
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 11 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 11
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 12 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 12
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 13 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 13
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 14 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 14
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 15 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 15
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 16 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 16
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 17 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 17
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 18 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 18
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 19 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 19
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 20 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 20
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 21 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 21
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "第 22 卷",
+                    "pipeline_override": {
+                        "设置_剧情_卷号": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "story_volume",
+                                "value": 22
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "剧情关数上限": {
+            "type": "select",
+            "label": "剧情关数上限",
+            "description": "本轮最多推多少关。",
+            "default_case": "3 关",
+            "cases": [
+                {
+                    "name": "1 关",
+                    "pipeline_override": {
+                        "设置_剧情_关数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_max_stages",
+                                "value": 1
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "2 关",
+                    "pipeline_override": {
+                        "设置_剧情_关数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_max_stages",
+                                "value": 2
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "3 关",
+                    "pipeline_override": {
+                        "设置_剧情_关数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_max_stages",
+                                "value": 3
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "5 关",
+                    "pipeline_override": {
+                        "设置_剧情_关数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_max_stages",
+                                "value": 5
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "10 关",
+                    "pipeline_override": {
+                        "设置_剧情_关数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_max_stages",
+                                "value": 10
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "20 关",
+                    "pipeline_override": {
+                        "设置_剧情_关数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_max_stages",
+                                "value": 20
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "30 关",
+                    "pipeline_override": {
+                        "设置_剧情_关数": {
+                            "custom_action_param": {
+                                "file": "daily",
+                                "key": "park_max_stages",
+                                "value": 30
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "关卡选择": {
+            "type": "select",
+            "label": "目标关卡",
+            "description": "当前章节地图节点 N-M 中的 M（脚本自动进入当前进度章节；要换章节请先手动停在那边）。",
+            "default_case": "关卡 10",
+            "cases": [
+                {
+                    "name": "关卡 1",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-1"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 2",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-2"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 3",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-3"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 4",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-4"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 5",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-5"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 6",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-6"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 7",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-7"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 8",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-8"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 9",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-9"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 10",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-10"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 11",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-11"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 12",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-12"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 13",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-13"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 14",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-14"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 15",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-15"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 16",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-16"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 17",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-17"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 18",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-18"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 19",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-19"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "关卡 20",
+                    "pipeline_override": {
+                        "剧情_选关卡节点": {
+                            "expected": [
+                                "\\d+-20"
+                            ]
                         }
                     }
                 }
@@ -217,731 +2699,25 @@
                 }
             ]
         },
-
-        // ---------- 清日常：文本/数字输入 ----------
-        "日常顺序": {
-            "type": "input",
-            "label": "日常执行顺序",
-            "description": "逗号分隔的步骤名。可用步骤：社团、研发中心、竞技场、世界之眼、魔女日程、追猎计划、次元入侵、特训矩阵、签到、精灵试炼、补给站、邮件、联络、每日副本、夏拉姆符石挑战、无尽回廊、约会料理、剧情推图。\n不在列表里的名字会被忽略；留空则用默认顺序。",
-            "inputs": [
-                {
-                    "name": "顺序",
-                    "label": "顺序",
-                    "description": "逗号分隔，如：签到,补给站,邮件,联络,社团,次元入侵,追猎计划,特训矩阵,竞技场,世界之眼,魔女日程,无尽回廊",
-                    "default": "社团,研发中心,竞技场,世界之眼,魔女日程,追猎计划,次元入侵,特训矩阵,签到,精灵试炼,补给站,邮件,联络,每日副本,夏拉姆符石挑战,无尽回廊,约会料理",
-                    "pipeline_type": "string",
-                    "verify": "^[^\\r\\n]*$",
-                    "pattern_msg": "只支持单行文本，步骤之间用逗号分隔"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_日常顺序": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "order",
-                        "value": "{顺序}"
-                    }
-                }
-            }
-        },
-        "剧情模式": {
-            "type": "select",
-            "label": "剧情推图模式",
-            "description": "清日常里的「剧情推图」步骤使用（独立任务「剧情关卡推图」不受影响）。",
-            "default_case": "困难",
-            "cases": [
-                {
-                    "name": "剧情",
-                    "pipeline_override": {
-                        "设置_日常_剧情模式": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "park_mode",
-                                "value": "story"
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "困难",
-                    "pipeline_override": {
-                        "设置_日常_剧情模式": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "park_mode",
-                                "value": "hard"
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "地狱",
-                    "pipeline_override": {
-                        "设置_日常_剧情模式": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "park_mode",
-                                "value": "hell"
-                            }
-                        }
-                    }
-                }
-            ]
-        },
-        "剧情卷号": {
-            "type": "input",
-            "label": "剧情卷号",
-            "description": "清日常的「剧情推图」步骤使用；要刷的章节卷号，如 6 表示卷六。",
-            "inputs": [
-                {
-                    "name": "卷号",
-                    "label": "卷号",
-                    "description": "章节卷号，1–22",
-                    "default": "6",
-                    "pipeline_type": "string",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "卷号必须是数字"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_剧情卷号": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "story_volume",
-                        "value": "{卷号}"
-                    }
-                }
-            }
-        },
-        "剧情关数上限": {
-            "type": "input",
-            "label": "剧情推图关数上限",
-            "description": "清日常的「剧情推图」步骤使用；本轮最多推多少关。",
-            "inputs": [
-                {
-                    "name": "关数",
-                    "label": "关数",
-                    "description": "最多推图关数，1–30",
-                    "default": "3",
-                    "pipeline_type": "string",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "关数必须是数字"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_剧情关数": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "park_max_stages",
-                        "value": "{关数}"
-                    }
-                }
-            }
-        },
-        "夏拉姆等级": {
-            "type": "input",
-            "label": "夏拉姆挑战等级",
-            "description": "逗号分隔的等级，可选：SSS,SS,S,A,B,C,D。玩家自行选择认为能打过的等级；留空 = 跳过夏拉姆步骤。",
-            "inputs": [
-                {
-                    "name": "等级",
-                    "label": "等级",
-                    "description": "如 C,D；留空跳过",
-                    "default": "C,D",
-                    "pipeline_type": "string",
-                    "verify": "^(|(SSS|SS|S|A|B|C|D)(,(SSS|SS|S|A|B|C|D))*)$",
-                    "pattern_msg": "等级需为 SSS/SS/S/A/B/C/D，逗号分隔，如 C,D"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_夏拉姆等级": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "kabbalah_grades",
-                        "value": "{等级}"
-                    }
-                }
-            }
-        },
-        "夏拉姆次数": {
-            "type": "input",
-            "label": "夏拉姆挑战次数",
-            "description": "本轮最多挑战几场（胜利会消耗符石卡）。",
-            "inputs": [
-                {
-                    "name": "次数",
-                    "label": "次数",
-                    "description": "1–9",
-                    "default": "3",
-                    "pipeline_type": "string",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "次数必须是数字"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_夏拉姆次数": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "kabbalah_times",
-                        "value": "{次数}"
-                    }
-                }
-            }
-        },
-        "夏拉姆兑换": {
+        "编队助战": {
             "type": "switch",
-            "label": "夏拉姆钥石兑换",
-            "description": "开启后把钥石兑换成符石。",
-            "default_case": "No",
-            "cases": [
-                {
-                    "name": "Yes",
-                    "pipeline_override": {
-                        "设置_日常_夏拉姆兑换": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "kabbalah_exchange",
-                                "value": true
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "No",
-                    "pipeline_override": {
-                        "设置_日常_夏拉姆兑换": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "kabbalah_exchange",
-                                "value": false
-                            }
-                        }
-                    }
-                }
-            ]
-        },
-        "竞技场次数": {
-            "type": "input",
-            "label": "竞技场每日次数",
-            "description": "每日最多打几把竞技场；0 = 不打。",
-            "inputs": [
-                {
-                    "name": "次数",
-                    "label": "次数",
-                    "description": "0–99",
-                    "default": "2",
-                    "pipeline_type": "string",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "次数必须是数字"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_竞技场次数": {
-                    "custom_action_param": {
-                        "file": "arena",
-                        "key": "battles_per_day",
-                        "value": "{次数}"
-                    }
-                }
-            }
-        },
-        "副本名": {
-            "type": "input",
-            "label": "每日副本名称",
-            "description": "如：经验大作战。",
-            "inputs": [
-                {
-                    "name": "名称",
-                    "label": "名称",
-                    "default": "经验大作战",
-                    "pipeline_type": "string",
-                    "verify": "^[^\\r\\n]+$",
-                    "pattern_msg": "副本名称不能为空"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_副本名": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "stage_name",
-                        "value": "{名称}"
-                    }
-                }
-            }
-        },
-        "副本级别": {
-            "type": "input",
-            "label": "每日副本级别",
-            "description": "如：深渊。",
-            "inputs": [
-                {
-                    "name": "级别",
-                    "label": "级别",
-                    "default": "深渊",
-                    "pipeline_type": "string",
-                    "verify": "^[^\\r\\n]+$",
-                    "pattern_msg": "级别不能为空"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_副本级别": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "level",
-                        "value": "{级别}"
-                    }
-                }
-            }
-        },
-        "副本次数": {
-            "type": "input",
-            "label": "每日副本次数",
-            "description": "本轮最多打几次（1–9）。",
-            "inputs": [
-                {
-                    "name": "次数",
-                    "label": "次数",
-                    "default": "1",
-                    "pipeline_type": "string",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "次数必须是数字"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_副本次数": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "times",
-                        "value": "{次数}"
-                    }
-                }
-            }
-        },
-        "无尽失败上限": {
-            "type": "input",
-            "label": "无尽回廊失败上限",
-            "description": "累计失败几次后结束（1–9）。",
-            "inputs": [
-                {
-                    "name": "次数",
-                    "label": "次数",
-                    "default": "3",
-                    "pipeline_type": "string",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "次数必须是数字"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_无尽上限": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "endless_fail_limit",
-                        "value": "{次数}"
-                    }
-                },
-                "设置_无尽_上限": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "endless_fail_limit",
-                        "value": "{次数}"
-                    }
-                }
-            }
-        },
-        "剧场次数": {
-            "type": "input",
-            "label": "剧场番外次数",
-            "description": "本轮最多挑战几次（1–5，剩余次数不足时自动少打）。",
-            "inputs": [
-                {
-                    "name": "次数",
-                    "label": "次数",
-                    "default": "1",
-                    "pipeline_type": "string",
-                    "verify": "^\\d+$",
-                    "pattern_msg": "次数必须是数字"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_剧场次数": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "theater_times",
-                        "value": "{次数}"
-                    }
-                },
-                "设置_剧场_次数": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "theater_times",
-                        "value": "{次数}"
-                    }
-                }
-            }
-        },
-        "剧场兑换": {
-            "type": "switch",
-            "label": "剧场贡献兑换",
-            "description": "打完自动兑换贡献奖励（100/200 档）。",
+            "label": "编队页邀请好友助战",
+            "description": "进入编队页时随机邀请一位好友助战；关闭则空位出击。",
             "default_case": "Yes",
             "cases": [
                 {
                     "name": "Yes",
                     "pipeline_override": {
-                        "设置_日常_剧场兑换": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "theater_exchange",
-                                "value": true
-                            }
-                        },
-                        "设置_剧场_兑换": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "theater_exchange",
-                                "value": true
-                            }
+                        "剧情_编队助战": {
+                            "enabled": true
                         }
                     }
                 },
                 {
                     "name": "No",
                     "pipeline_override": {
-                        "设置_日常_剧场兑换": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "theater_exchange",
-                                "value": false
-                            }
-                        },
-                        "设置_剧场_兑换": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "theater_exchange",
-                                "value": false
-                            }
-                        }
-                    }
-                }
-            ]
-        },
-        "料理店铺": {
-            "type": "select",
-            "label": "料理店铺",
-            "description": "可选面包店 / 饮品店 / 豪华餐厅；食物需与店铺匹配（不匹配会跳过）。",
-            "default_case": "面包店",
-            "cases": [
-                {
-                    "name": "面包店",
-                    "pipeline_override": {
-                        "设置_日常_料理店铺": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_shop",
-                                "value": "面包店"
-                            }
-                        },
-                        "设置_料理_店铺": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_shop",
-                                "value": "面包店"
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "饮品店",
-                    "pipeline_override": {
-                        "设置_日常_料理店铺": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_shop",
-                                "value": "饮品店"
-                            }
-                        },
-                        "设置_料理_店铺": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_shop",
-                                "value": "饮品店"
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "豪华餐厅",
-                    "pipeline_override": {
-                        "设置_日常_料理店铺": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_shop",
-                                "value": "豪华餐厅"
-                            }
-                        },
-                        "设置_料理_店铺": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_shop",
-                                "value": "豪华餐厅"
-                            }
-                        }
-                    }
-                }
-            ]
-        },
-        "料理食物": {
-            "type": "input",
-            "label": "料理食物名称",
-            "description": "面包店：干面包、牛奶面包、奶酪蛋挞、黄油面包、布丁蛋糕、黄豆粉面包、炸薯球、抹茶蛋糕、糯米团子、草莓大福、红豆年糕汤\n饮品店：清甜果汁、蔬菜汁、糯米酒、水果布丁、布丁奶昔、牛奶可可、薄荷抹茶、绿色妖姬、薄荷绿茶\n豪华餐厅：水果寿司、蔬菜蛋卷、水果披萨、果蔬拼盘、多层汉堡、百味拉面、意式热狗、糯米甜豆腐、果木烤肉排",
-            "inputs": [
-                {
-                    "name": "食物",
-                    "label": "食物",
-                    "default": "干面包",
-                    "pipeline_type": "string",
-                    "verify": "^[^\\r\\n]+$",
-                    "pattern_msg": "食物名称不能为空"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_料理食物": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "cook_food",
-                        "value": "{食物}"
-                    }
-                },
-                "设置_料理_食物": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "cook_food",
-                        "value": "{食物}"
-                    }
-                }
-            }
-        },
-        "料理次数": {
-            "type": "select",
-            "label": "料理次数",
-            "description": "一轮做几次。",
-            "default_case": "1 次",
-            "cases": [
-                {
-                    "name": "1 次",
-                    "pipeline_override": {
-                        "设置_日常_料理次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_times",
-                                "value": 1
-                            }
-                        },
-                        "设置_料理_次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_times",
-                                "value": 1
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "5 次",
-                    "pipeline_override": {
-                        "设置_日常_料理次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_times",
-                                "value": 5
-                            }
-                        },
-                        "设置_料理_次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_times",
-                                "value": 5
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "10 次",
-                    "pipeline_override": {
-                        "设置_日常_料理次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_times",
-                                "value": 10
-                            }
-                        },
-                        "设置_料理_次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "cook_times",
-                                "value": 10
-                            }
-                        }
-                    }
-                }
-            ]
-        },
-        "手工分类": {
-            "type": "select",
-            "label": "手工分类",
-            "description": "作品 / 玩偶 / 花卉；物品需与分类匹配（不匹配会跳过）。",
-            "default_case": "作品",
-            "cases": [
-                {
-                    "name": "作品",
-                    "pipeline_override": {
-                        "设置_日常_手工分类": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_page",
-                                "value": "作品"
-                            }
-                        },
-                        "设置_手工_分类": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_page",
-                                "value": "作品"
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "玩偶",
-                    "pipeline_override": {
-                        "设置_日常_手工分类": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_page",
-                                "value": "玩偶"
-                            }
-                        },
-                        "设置_手工_分类": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_page",
-                                "value": "玩偶"
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "花卉",
-                    "pipeline_override": {
-                        "设置_日常_手工分类": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_page",
-                                "value": "花卉"
-                            }
-                        },
-                        "设置_手工_分类": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_page",
-                                "value": "花卉"
-                            }
-                        }
-                    }
-                }
-            ]
-        },
-        "手工物品": {
-            "type": "input",
-            "label": "手工物品名称",
-            "description": "作品：幸运头绳、樱花瓣发饰、雪花胸针 等；玩偶：兔子玩偶、猫咪玩偶 等；花卉：樱花捧花、铃兰 等（以游戏内实际列表为准）。",
-            "inputs": [
-                {
-                    "name": "物品",
-                    "label": "物品",
-                    "default": "幸运头绳",
-                    "pipeline_type": "string",
-                    "verify": "^[^\\r\\n]+$",
-                    "pattern_msg": "物品名称不能为空"
-                }
-            ],
-            "pipeline_override": {
-                "设置_日常_手工物品": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "craft_item",
-                        "value": "{物品}"
-                    }
-                },
-                "设置_手工_物品": {
-                    "custom_action_param": {
-                        "file": "daily",
-                        "key": "craft_item",
-                        "value": "{物品}"
-                    }
-                }
-            }
-        },
-        "手工次数": {
-            "type": "select",
-            "label": "手工次数",
-            "description": "一轮做几次。",
-            "default_case": "1 次",
-            "cases": [
-                {
-                    "name": "1 次",
-                    "pipeline_override": {
-                        "设置_日常_手工次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_times",
-                                "value": 1
-                            }
-                        },
-                        "设置_手工_次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_times",
-                                "value": 1
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "5 次",
-                    "pipeline_override": {
-                        "设置_日常_手工次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_times",
-                                "value": 5
-                            }
-                        },
-                        "设置_手工_次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_times",
-                                "value": 5
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "10 次",
-                    "pipeline_override": {
-                        "设置_日常_手工次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_times",
-                                "value": 10
-                            }
-                        },
-                        "设置_手工_次数": {
-                            "custom_action_param": {
-                                "file": "daily",
-                                "key": "craft_times",
-                                "value": 10
-                            }
+                        "剧情_编队助战": {
+                            "enabled": false
                         }
                     }
                 }
@@ -1084,4 +2860,5 @@
             ]
         }
     }
+
 }

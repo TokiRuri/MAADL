@@ -1,124 +1,218 @@
 {
-    // ============================================
-    // MFA 任务设置写入链（2026-12-07）
-    //
-    // 网页配置中心已下线，全部设置改为 MFA 任务齿轮里的 option。
-    // MFA 的 option 对同一节点的 custom_action_param 是整体替换（无深合并），
-    // 所以每个参数一个独立的 设置_* 节点，由 custom_action「设置写入」
-    // 合并写回 config/*.json（测试脚本/CLI 仍直接读写这些文件）。
-    //
-    // 命名：设置_<任务>_<参数>。清日常链包含日常用到的全部参数；
-    // 独立任务各自只带自己的参数（与清日常共用同一 config 键）。
-    // ============================================
+    // MFA 任务设置：每个日常步骤独立成任务（2026-12-07）
+    // 执行_X = 回主界面 + 运行子流程；设置_X = 把任务齿轮里的选项写回 config/*.json
 
-    // ---------- 清日常：设置链入口 ----------
-    "任务_清日常": {
-        "recognition": "DirectHit",
-        "next": [
-            "设置_日常_日常顺序"
-        ],
-        "timeout": 30000
-    },
-
-    "设置_日常_日常顺序": {
+    "执行_社团": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "设置写入",
+        "custom_action": "日常步骤",
         "custom_action_param": {
-            "file": "daily",
-            "key": "order",
-            "value": "社团,研发中心,竞技场,世界之眼,魔女日程,追猎计划,次元入侵,特训矩阵,签到,精灵试炼,补给站,邮件,联络,每日副本,夏拉姆符石挑战,无尽回廊,约会料理"
+            "entry": "子流程_社团"
         },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_剧情模式"
-        ]
+        "timeout": 3600000,
+        "next": []
     },
-    "设置_日常_剧情模式": {
+    "执行_研发中心": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "设置写入",
+        "custom_action": "日常步骤",
         "custom_action_param": {
-            "file": "daily",
-            "key": "park_mode",
-            "value": "hard"
+            "entry": "子流程_研发中心"
         },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_剧情卷号"
-        ]
+        "timeout": 3600000,
+        "next": []
     },
-    "设置_日常_剧情卷号": {
+    "执行_竞技场": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "设置写入",
+        "custom_action": "日常步骤",
         "custom_action_param": {
-            "file": "daily",
-            "key": "story_volume",
-            "value": 6
+            "entry": "子流程_竞技场"
         },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_剧情关数"
-        ]
+        "timeout": 3600000,
+        "next": []
     },
-    "设置_日常_剧情关数": {
+    "执行_世界之眼": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "设置写入",
+        "custom_action": "日常步骤",
         "custom_action_param": {
-            "file": "daily",
-            "key": "park_max_stages",
-            "value": 3
+            "entry": "子流程_世界之眼"
         },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_夏拉姆等级"
-        ]
+        "timeout": 3600000,
+        "next": []
     },
-    "设置_日常_夏拉姆等级": {
+    "执行_魔女日程": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "设置写入",
+        "custom_action": "日常步骤",
         "custom_action_param": {
-            "file": "daily",
-            "key": "kabbalah_grades",
-            "value": "C,D"
+            "entry": "子流程_魔女日程"
         },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_夏拉姆次数"
-        ]
+        "timeout": 3600000,
+        "next": []
     },
-    "设置_日常_夏拉姆次数": {
+    "执行_追猎": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "设置写入",
+        "custom_action": "日常步骤",
         "custom_action_param": {
-            "file": "daily",
-            "key": "kabbalah_times",
-            "value": 3
+            "entry": "子流程_追猎计划"
         },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_夏拉姆兑换"
-        ]
+        "timeout": 3600000,
+        "next": []
     },
-    "设置_日常_夏拉姆兑换": {
+    "执行_次元入侵": {
         "recognition": "DirectHit",
         "action": "Custom",
-        "custom_action": "设置写入",
+        "custom_action": "日常步骤",
         "custom_action_param": {
-            "file": "daily",
-            "key": "kabbalah_exchange",
-            "value": false
+            "entry": "子流程_次元入侵"
         },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_竞技场次数"
-        ]
+        "timeout": 3600000,
+        "next": []
     },
-    "设置_日常_竞技场次数": {
+    "执行_特训": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_特训矩阵"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_签到": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_签到"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_精灵试炼": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_精灵试炼"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_补给站": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_补给站"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_邮件": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_邮件"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_联络": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_联络"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_每日副本": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_每日副本"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_夏拉姆": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_夏拉姆"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_无尽": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_无尽回廊"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_料理": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_约会料理"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_手工": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_约会手工"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_兼职": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_约会兼职"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_剧场": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "子流程_剧场番外"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "执行_剧情": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "日常步骤",
+        "custom_action_param": {
+            "entry": "剧情推图循环"
+        },
+        "timeout": 3600000,
+        "next": []
+    },
+    "设置_竞技场_次数": {
         "recognition": "DirectHit",
         "action": "Custom",
         "custom_action": "设置写入",
@@ -129,10 +223,10 @@
         },
         "timeout": 60000,
         "next": [
-            "设置_日常_副本名"
+            "执行_竞技场"
         ]
     },
-    "设置_日常_副本名": {
+    "设置_副本_名称": {
         "recognition": "DirectHit",
         "action": "Custom",
         "custom_action": "设置写入",
@@ -143,10 +237,10 @@
         },
         "timeout": 60000,
         "next": [
-            "设置_日常_副本级别"
+            "设置_副本_级别"
         ]
     },
-    "设置_日常_副本级别": {
+    "设置_副本_级别": {
         "recognition": "DirectHit",
         "action": "Custom",
         "custom_action": "设置写入",
@@ -157,10 +251,10 @@
         },
         "timeout": 60000,
         "next": [
-            "设置_日常_副本次数"
+            "设置_副本_次数"
         ]
     },
-    "设置_日常_副本次数": {
+    "设置_副本_次数": {
         "recognition": "DirectHit",
         "action": "Custom",
         "custom_action": "设置写入",
@@ -171,10 +265,157 @@
         },
         "timeout": 60000,
         "next": [
-            "设置_日常_无尽上限"
+            "执行_每日副本"
         ]
     },
-    "设置_日常_无尽上限": {
+    "设置_夏拉姆_重置": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "kabbalah_grades",
+            "value": ""
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_SSS"
+        ]
+    },
+    "设置_夏拉姆_SSS": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "grade_add",
+            "value": "SSS",
+            "on": false
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_SS"
+        ]
+    },
+    "设置_夏拉姆_SS": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "grade_add",
+            "value": "SS",
+            "on": false
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_S"
+        ]
+    },
+    "设置_夏拉姆_S": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "grade_add",
+            "value": "S",
+            "on": false
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_A"
+        ]
+    },
+    "设置_夏拉姆_A": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "grade_add",
+            "value": "A",
+            "on": false
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_B"
+        ]
+    },
+    "设置_夏拉姆_B": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "grade_add",
+            "value": "B",
+            "on": false
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_C"
+        ]
+    },
+    "设置_夏拉姆_C": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "grade_add",
+            "value": "C",
+            "on": false
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_D"
+        ]
+    },
+    "设置_夏拉姆_D": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "grade_add",
+            "value": "D",
+            "on": false
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_次数"
+        ]
+    },
+    "设置_夏拉姆_次数": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "kabbalah_times",
+            "value": 3
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_夏拉姆_兑换"
+        ]
+    },
+    "设置_夏拉姆_兑换": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "kabbalah_exchange",
+            "value": false
+        },
+        "timeout": 60000,
+        "next": [
+            "执行_夏拉姆"
+        ]
+    },
+    "设置_无尽_失败上限": {
         "recognition": "DirectHit",
         "action": "Custom",
         "custom_action": "设置写入",
@@ -185,189 +426,8 @@
         },
         "timeout": 60000,
         "next": [
-            "设置_日常_剧场次数"
+            "执行_无尽"
         ]
-    },
-    "设置_日常_剧场次数": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "theater_times",
-            "value": 1
-        },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_剧场兑换"
-        ]
-    },
-    "设置_日常_剧场兑换": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "theater_exchange",
-            "value": true
-        },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_料理店铺"
-        ]
-    },
-    "设置_日常_料理店铺": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "cook_shop",
-            "value": "面包店"
-        },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_料理食物"
-        ]
-    },
-    "设置_日常_料理食物": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "cook_food",
-            "value": "干面包"
-        },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_料理次数"
-        ]
-    },
-    "设置_日常_料理次数": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "cook_times",
-            "value": 1
-        },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_手工分类"
-        ]
-    },
-    "设置_日常_手工分类": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "craft_page",
-            "value": "作品"
-        },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_手工物品"
-        ]
-    },
-    "设置_日常_手工物品": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "craft_item",
-            "value": "幸运头绳"
-        },
-        "timeout": 60000,
-        "next": [
-            "设置_日常_手工次数"
-        ]
-    },
-    "设置_日常_手工次数": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "craft_times",
-            "value": 1
-        },
-        "timeout": 60000,
-        "next": [
-            "日常调度循环"
-        ]
-    },
-
-    // ---------- 剧场·番外：独立任务设置链 ----------
-    "任务_剧场": {
-        "recognition": "DirectHit",
-        "next": [
-            "设置_剧场_次数"
-        ],
-        "timeout": 30000
-    },
-    "设置_剧场_次数": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "theater_times",
-            "value": 1
-        },
-        "timeout": 60000,
-        "next": [
-            "设置_剧场_兑换"
-        ]
-    },
-    "设置_剧场_兑换": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "theater_exchange",
-            "value": true
-        },
-        "timeout": 60000,
-        "next": [
-            "剧场番外挑战循环"
-        ]
-    },
-
-    // ---------- 无尽回廊：独立任务设置链 ----------
-    "任务_无尽": {
-        "recognition": "DirectHit",
-        "next": [
-            "设置_无尽_上限"
-        ],
-        "timeout": 30000
-    },
-    "设置_无尽_上限": {
-        "recognition": "DirectHit",
-        "action": "Custom",
-        "custom_action": "设置写入",
-        "custom_action_param": {
-            "file": "daily",
-            "key": "endless_fail_limit",
-            "value": 3
-        },
-        "timeout": 60000,
-        "next": [
-            "无尽回廊循环"
-        ]
-    },
-
-    // ---------- 约会料理：独立任务设置链 ----------
-    "任务_料理": {
-        "recognition": "DirectHit",
-        "next": [
-            "设置_料理_店铺"
-        ],
-        "timeout": 30000
     },
     "设置_料理_店铺": {
         "recognition": "DirectHit",
@@ -408,17 +468,8 @@
         },
         "timeout": 60000,
         "next": [
-            "约会料理循环"
+            "执行_料理"
         ]
-    },
-
-    // ---------- 约会手工：独立任务设置链 ----------
-    "任务_手工": {
-        "recognition": "DirectHit",
-        "next": [
-            "设置_手工_分类"
-        ],
-        "timeout": 30000
     },
     "设置_手工_分类": {
         "recognition": "DirectHit",
@@ -459,17 +510,78 @@
         },
         "timeout": 60000,
         "next": [
-            "约会手工循环"
+            "执行_手工"
         ]
     },
-
-    // ---------- 冬雪乐园翻牌：独立任务设置链 ----------
-    "任务_乐园": {
+    "设置_剧场_次数": {
         "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "theater_times",
+            "value": 1
+        },
+        "timeout": 60000,
         "next": [
-            "设置_乐园_普通槽"
-        ],
-        "timeout": 30000
+            "设置_剧场_兑换"
+        ]
+    },
+    "设置_剧场_兑换": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "theater_exchange",
+            "value": true
+        },
+        "timeout": 60000,
+        "next": [
+            "执行_剧场"
+        ]
+    },
+    "设置_剧情_模式": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "park_mode",
+            "value": "hard"
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_剧情_卷号"
+        ]
+    },
+    "设置_剧情_卷号": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "story_volume",
+            "value": 6
+        },
+        "timeout": 60000,
+        "next": [
+            "设置_剧情_关数"
+        ]
+    },
+    "设置_剧情_关数": {
+        "recognition": "DirectHit",
+        "action": "Custom",
+        "custom_action": "设置写入",
+        "custom_action_param": {
+            "file": "daily",
+            "key": "park_max_stages",
+            "value": 3
+        },
+        "timeout": 60000,
+        "next": [
+            "执行_剧情"
+        ]
     },
     "设置_乐园_普通槽": {
         "recognition": "DirectHit",
@@ -499,4 +611,5 @@
             "乐园翻牌"
         ]
     }
+
 }

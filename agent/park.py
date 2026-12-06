@@ -1050,6 +1050,42 @@ class SettingsWriter(CustomAction):
             _log(f"设置写入：参数不完整 {params}")
             return False
         value = params.get("value")
+        if key == "grade_add":
+            # 夏拉姆等级复选：每个等级一个节点，on=true 加入 / false 移除，
+            # 列表始终按 SSR..D 规范顺序排列（配合前置的「重置」节点使用）。
+            grade = str(value or "")
+            if grade not in _GRADE_ORDER:
+                _log(f"设置写入：非法等级 {grade!r}")
+                return True
+            on = params.get("on")
+            if isinstance(on, str):
+                on = on.strip().lower() in ("1", "true", "yes", "y", "on", "是")
+            else:
+                on = bool(on)
+            data = {}
+            try:
+                if os.path.exists(path):
+                    with open(path, "r", encoding="utf-8") as f:
+                        data = json.load(f) or {}
+            except Exception:
+                data = {}
+            if not isinstance(data, dict):
+                data = {}
+            grades = [g for g in data.get("kabbalah_grades", []) if g in _GRADE_ORDER]
+            if on and grade not in grades:
+                grades.append(grade)
+            if not on:
+                grades = [g for g in grades if g != grade]
+            data["kabbalah_grades"] = [g for g in _GRADE_ORDER if g in grades]
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False, indent=2)
+            except Exception as e:
+                _log(f"设置写入失败：{e}")
+                return False
+            _log(f"设置写入：daily.kabbalah_grades = {data['kabbalah_grades']!r}")
+            return True
         if key in _SETTINGS_CSV_KEYS:
             items = [x.strip() for x in re.split(r"[,，]", str(value or "")) if x.strip()]
             if key == "order":
@@ -1093,6 +1129,40 @@ class SettingsWriter(CustomAction):
             _log(f"设置写入失败：{e}")
             return False
         _log(f"设置写入：{file_key}.{key} = {value!r}")
+        return True
+
+
+@AgentServer.custom_action("日常步骤")
+class DailyStep(CustomAction):
+    """MFA 任务：回主界面后执行一个日常子流程（日常各步骤已拆成独立任务）。
+
+    custom_action_param = {"entry": "子流程_邮件"}；entry 为空时按空操作处理
+    （设置链测试用）。子流程结果只记日志，不把外层任务判失败（与旧调度器
+    口径一致：某一步失败不影响其它步骤）。
+    """
+
+    def run(self, context, argv) -> bool:
+        try:
+            params = json.loads(getattr(argv, "custom_action_param", "") or "{}")
+        except Exception:
+            params = {}
+        entry = str((params or {}).get("entry") or "").strip()
+        if not entry:
+            _log("日常步骤：未指定子流程，空操作")
+            return True
+        ctrl = context.tasker.controller
+        if ctrl is None:
+            _log("日常步骤：controller 不可用")
+            return False
+        if not _ensure_main_screen(context, ctrl):
+            _log(f"日常步骤：无法回到主界面，{entry} 未执行")
+            return False
+        _log(f"日常步骤：执行 {entry}")
+        try:
+            ok = context.run_task(entry)
+            _log(f"日常步骤：{entry} 结束（子流程结果 {ok}）")
+        except Exception as e:
+            _log(f"日常步骤：{entry} 异常 {e}")
         return True
 
 
@@ -1411,11 +1481,12 @@ class StoryFarmAgent(CustomAction):
             param = json.loads(argv.custom_action_param or "{}")
         except Exception:
             pass
-        mode = param.get("mode", "hard")          # story / hard / hell
-        max_stages = int(param.get("max_stages", 3))
+        cfg = load_daily_config()
+        mode = param.get("mode", cfg["park_mode"])          # story / hard / hell
+        max_stages = int(param.get("max_stages", cfg["park_max_stages"]))
         volume = param.get("volume")
         if volume is None:
-            volume = load_daily_config()["story_volume"]
+            volume = cfg["story_volume"]
         volume = max(1, min(22, int(volume)))
         _log(f"剧情推图：目标第 {volume} 卷 · {mode} 模式 · 最多 {max_stages} 关")
         ctrl = context.tasker.controller
