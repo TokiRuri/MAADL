@@ -44,7 +44,7 @@
 
 **运行前提（首次使用）**
 
-- 本机安装 **Python 3.9+**（安装时勾选「Add Python to PATH」），并安装 Agent 依赖：`pip install maafw`
+- 本机安装 **Python 3.9+**（安装时勾选「Add Python to PATH」），并安装 Agent 依赖：`pip install maafw`（**版本需与发布包内置的 MaaFramework 一致**：v0.4.x 发布包为 6.0.0，用 `pip install maafw==6.0.0`；旧版 5.x 会报 `Protocol version mismatch … protocol=8/9`）
 - 若命令行执行 `python --version` 提示 **"Python was not found"**：Windows 的 Microsoft Store「应用执行别名」抢占了 `python`。到 **设置 → 应用 → 高级应用设置 → 应用执行别名**，关闭 `python.exe` / `python3.exe` 即可（网页配置脚本会自动优先使用 `py -3`，不受影响）
 
 1. 前往 [Releases](https://github.com/TokiRuri/MAADL/releases) 页面，下载 `MAADL-win-x86_64` 压缩包
@@ -134,7 +134,7 @@ MAADL/
 当前版本基于 OCR 文本识别，游戏界面文案更新可能导致识别失效。请携带 `debug/maafw.log` 和失败截图提 [Issue](https://github.com/TokiRuri/MAADL/issues)。
 
 **网页配置打不开 / MFA 提示「Agent 启动失败：Failed to LinkStart agentClient!」？**
-两者都依赖本机可用的 `python` 命令。最常见原因是 Windows 的 Microsoft Store「应用执行别名」抢占 `python`（`python --version` 显示 "Python was not found"，窗口一闪而过）。处理：① 设置 → 应用 → 高级应用设置 → 应用执行别名，关闭 `python.exe` / `python3.exe`；② 或重装 Python 时勾选 Add to PATH；③ 确认已执行 `pip install maafw`（Agent 依赖）。网页配置脚本已自动优先使用 `py -3`。
+两者都依赖本机可用的 `python` 命令。最常见原因是 Windows 的 Microsoft Store「应用执行别名」抢占 `python`（`python --version` 显示 "Python was not found"，窗口一闪而过）。处理：① 设置 → 应用 → 高级应用设置 → 应用执行别名，关闭 `python.exe` / `python3.exe`；② 或重装 Python 时勾选 Add to PATH；③ 确认已执行 `pip install maafw==6.0.0`（与发布包内置 MaaFramework 一致；版本不一致会报 `Protocol version mismatch client: [req.version=v6.0.0] … server: [v5.16.1]`）。网页配置脚本已自动优先使用 `py -3`。
 
 **推图中途点了奇怪的东西？**
 OCR 识别的误伤。欢迎反馈具体界面截图，我们会用模板图替换，提高准确率。
