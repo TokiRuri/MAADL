@@ -940,7 +940,12 @@ DEFAULT_DAILY_ORDER = [
 
 
 def load_daily_config():
-    """读取清日常配置：order（执行顺序）+ 各子流程参数"""
+    """读取清日常配置：order（执行顺序）+ 各子流程参数
+
+    默认值必须在这里全部列全：配置文件不存在时（新装包 / 首次运行）下面的
+    try 会在 open() 处抛异常被 except 吞掉，后续 `cfg[...] = ...` 都不会执行。
+    2026-12-06：补齐 kabbalah/theater/cook/craft 默认键，修新装包任务 KeyError。
+    """
     cfg = {
         "order": list(DEFAULT_DAILY_ORDER),
         "park_mode": "hard",
@@ -950,6 +955,17 @@ def load_daily_config():
         "level": "深渊",
         "times": 1,
         "endless_fail_limit": 3,
+        "kabbalah_grades": [],
+        "kabbalah_times": 3,
+        "kabbalah_exchange": False,
+        "theater_times": 1,
+        "theater_exchange": True,
+        "cook_shop": "面包店",
+        "cook_food": "干面包",
+        "cook_times": 1,
+        "craft_page": "作品",
+        "craft_item": "幸运头绳",
+        "craft_times": 1,
     }
     try:
         with open(_DAILY_CONFIG_PATH, "r", encoding="utf-8") as f:
