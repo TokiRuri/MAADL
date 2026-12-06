@@ -141,23 +141,10 @@ def install_agent():
     )
 
 
-def install_webui():
-    shutil.copytree(
-        working_dir / "webui",
-        install_path / "webui",
-        dirs_exist_ok=True,
-    )
-    shutil.copy2(
-        working_dir / "启动网页配置.bat",
-        install_path,
-    )
-
-
 if __name__ == "__main__":
     install_deps()
     install_resource()
     install_chores()
     install_agent()
-    install_webui()
 
     print(f"Install to {install_path} successfully.")

@@ -15,21 +15,25 @@
 | 功能 | 状态 | 说明 |
 | ---- | ---- | ---- |
 | 启动游戏 | ✅ 可用 | 启动游戏、关闭登录/公告弹窗、确认进入主界面 |
-| 清日常 | ✅ 可用 | 签到 / 补给站 / 邮件 / 联络 / 社团空投补给（防钻石）/ 研发中心 / 次元入侵（限时活动自动跳过）/ 追猎计划 |
-| 冬雪乐园翻牌 | ✅ 可用 | 奇妙车惊喜翻牌自动进层，钥匙耗尽自动领邮箱溢出补给；奖励档位在网页配置中心设置 |
-| 剧情关卡推图 | 🚧 开发中 | 自动战斗推剧情关卡，打完自动进下一关，体力不足自动停止 |
-| 每日副本 | 🚧 骨架 | 作战中心 → 日常页签的每日副本（逐步补充中） |
+| 清日常 | ✅ 可用 | 按设置顺序执行：签到 / 补给站 / 邮件 / 联络 / 社团 / 研发中心 / 次元入侵 / 追猎 / 特训 / 竞技场 / 世界之眼 / 魔女日程 / 每日副本 / 精灵试炼 / 夏拉姆 / 无尽回廊 / 约会料理 / 剧情推图 |
+| 剧情关卡推图 | ✅ 可用 | 自动战斗推剧情关卡，打完自动进下一关，体力不足自动停止 |
+| 冬雪乐园翻牌 | ✅ 可用 | 奇妙车惊喜翻牌自动进层，钥匙耗尽自动领邮箱溢出补给 |
+| 剧场番外挑战 | ✅ 可用 | 雷霆圣堂 BOSS 战，自动战斗 + 贡献兑换 |
+| 无尽回廊 | ✅ 可用 | 普通模式自动连战，失败达上限后返回活动页 |
+| 约会料理 / 手工 / 兼职 | ✅ 可用 | 自动烹饪 / 制作 / 兼职，材料或能力不足自动跳过 |
 
-> 「🚧」表示流程框架已就绪，等待补充游戏界面识别素材，欢迎提 Issue / PR 一起完善！
+> 全部参数在 MFA 任务列表右侧的齿轮里设置（见下节）。
 
-## 🌐 网页配置中心（冬雪乐园奖励）
+## ⚙️ 任务设置（MFA 齿轮）
 
-双击项目目录下的 **`启动网页配置.bat`**，浏览器会自动打开 `http://127.0.0.1:8512`：
+所有配置都在 MFA 任务列表里：点击任务右侧的**齿轮**修改，保存后下次运行生效。
 
-- **普通档 / 大奖档奖励槽位**：设置翻牌每层通关奖励要点选的槽位（普通层数与每 10 层大奖层各一份配置）
-- **运行日志**：实时查看 `debug/maafw.log` 尾部日志，方便排查问题
+- **清日常**：日常执行顺序（逗号分隔文本）、剧情模式/卷号/关数、夏拉姆等级/次数/兑换、竞技场次数、每日副本名称/级别/次数、无尽回廊失败上限、剧场次数/兑换、料理店铺/食物/次数、手工分类/物品/次数
+- **冬雪乐园翻牌**：普通层 / 整十层大奖的奖励槽位
+- **剧场番外挑战 / 无尽回廊 / 约会料理 / 约会手工**：各自的次数/兑换/店铺/物品参数
+- **剧情关卡推图**：目标关卡、次数上限、编队助战
 
-配置保存在本地 `config/park_config.json`，改完即下次运行生效，无需重启任何程序。
+设置在每个任务开始时写入本地 `config/*.json`（运行时存储）；用脚本/CLI 直接改这些文件仍然有效，但下次从 MFA 启动任务时会被任务设置覆盖。
 
 > 冬雪乐园为限时活动，未开放期间任务会自动跳过。翻牌依赖「乐园钥匙」，钥匙耗尽时脚本会自动去邮箱领取「溢出邮件」补给并继续，全部耗尽后停止。
 
@@ -45,7 +49,7 @@
 **运行前提（首次使用）**
 
 - 本机安装 **Python 3.9+**（安装时勾选「Add Python to PATH」），并安装 Agent 依赖：`pip install maafw`（**版本需与发布包内置的 MaaFramework 一致**：v0.4.x 发布包为 6.0.0，用 `pip install maafw==6.0.0`；旧版 5.x 会报 `Protocol version mismatch … protocol=8/9`）
-- 若命令行执行 `python --version` 提示 **"Python was not found"**：Windows 的 Microsoft Store「应用执行别名」抢占了 `python`。到 **设置 → 应用 → 高级应用设置 → 应用执行别名**，关闭 `python.exe` / `python3.exe` 即可（网页配置脚本会自动优先使用 `py -3`，不受影响）
+- 若命令行执行 `python --version` 提示 **"Python was not found"**：Windows 的 Microsoft Store「应用执行别名」抢占了 `python`。到 **设置 → 应用 → 高级应用设置 → 应用执行别名**，关闭 `python.exe` / `python3.exe` 即可
 
 1. 前往 [Releases](https://github.com/TokiRuri/MAADL/releases) 页面，下载 `MAADL-win-x86_64` 压缩包
 2. 解压到任意**不含中文和空格**的目录（建议）
@@ -118,9 +122,11 @@ MAADL/
 │       └── pipeline/
 │           ├── common.json       # 通用节点（关弹窗 / 重连）
 │           ├── startup.json      # 启动游戏
-│           ├── story.json        # 剧情推图循环
-│           └── daily.json        # 清日常
-├── agent/                        # Python 自定义识别/动作（当前未启用）
+│           ├── settings.json     # MFA 任务设置写入链
+│           ├── story.json        # 剧情推图
+│           ├── daily.json        # 清日常
+│           └── activity.json     # 夏拉姆 / 剧场 / 无尽回廊 / 约会
+├── agent/                        # Python 自定义动作（清日常调度 / 战斗 / 约会等）
 ├── docs/                         # 开发文档
 └── .github/workflows/            # CI：打包 / 发布 / 校验
 ```
@@ -133,8 +139,8 @@ MAADL/
 **识别不到界面 / 任务中途停止？**
 当前版本基于 OCR 文本识别，游戏界面文案更新可能导致识别失效。请携带 `debug/maafw.log` 和失败截图提 [Issue](https://github.com/TokiRuri/MAADL/issues)。
 
-**网页配置打不开 / MFA 提示「Agent 启动失败：Failed to LinkStart agentClient!」？**
-两者都依赖本机可用的 `python` 命令。最常见原因是 Windows 的 Microsoft Store「应用执行别名」抢占 `python`（`python --version` 显示 "Python was not found"，窗口一闪而过）。处理：① 设置 → 应用 → 高级应用设置 → 应用执行别名，关闭 `python.exe` / `python3.exe`；② 或重装 Python 时勾选 Add to PATH；③ 确认已执行 `pip install maafw==6.0.0`（与发布包内置 MaaFramework 一致；版本不一致会报 `Protocol version mismatch client: [req.version=v6.0.0] … server: [v5.16.1]`）。网页配置脚本已自动优先使用 `py -3`。
+**MFA 提示「Agent 启动失败：Failed to LinkStart agentClient!」或 Protocol version mismatch？**
+Agent 依赖本机可用的 `python` 命令。常见原因：① Windows 的 Microsoft Store「应用执行别名」抢占 `python`（`python --version` 显示 "Python was not found"）→ 设置 → 应用 → 高级应用设置 → 应用执行别名，关闭 `python.exe` / `python3.exe`，或重装 Python 时勾选 Add to PATH；② `maafw` 版本与发布包内置的 MaaFramework 不一致（v0.4.x 发布包为 6.0.0，`pip install maafw==6.0.0`），不一致会报 `Protocol version mismatch`。
 
 **推图中途点了奇怪的东西？**
 OCR 识别的误伤。欢迎反馈具体界面截图，我们会用模板图替换，提高准确率。

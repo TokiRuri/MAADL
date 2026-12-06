@@ -1005,6 +1005,97 @@ def load_daily_order():
     return load_daily_config()["order"]
 
 
+# ---------- MFA 任务设置 -> config/*.json ----------
+# 2026-12-07：网页配置中心下线，全部设置改为 MFA 任务齿轮里的 option。
+# MFA 的 option 对同一节点的 custom_action_param 是整体替换（无深合并），
+# 所以每个参数有一个独立的 设置_* 节点，由本动作按 {"file","key","value"} 合并写回。
+
+_SETTINGS_FILE_MAP = {
+    "daily": _DAILY_CONFIG_PATH,
+    "park": _CONFIG_PATH,
+    "arena": _ARENA_CONFIG_PATH,
+}
+_SETTINGS_CSV_KEYS = {"order", "kabbalah_grades"}
+_SETTINGS_INT_KEYS = {
+    "park_max_stages", "story_volume", "kabbalah_times", "theater_times",
+    "endless_fail_limit", "cook_times", "craft_times", "times",
+    "battles_per_day", "normal_slot", "boss_slot",
+}
+_SETTINGS_BOOL_KEYS = {"kabbalah_exchange", "theater_exchange"}
+_GRADE_ORDER = ["SSS", "SS", "S", "A", "B", "C", "D"]
+
+
+@AgentServer.custom_action("设置写入")
+class SettingsWriter(CustomAction):
+    """把 MFA 任务设置写入 config/*.json（合并写回，保留状态键）。
+
+    custom_action_param = {"file": "daily|park|arena", "key": ..., "value": ...}
+    - order / kabbalah_grades：逗号（中英文均可）分隔 -> 列表，过滤非法项；
+    - 数字键：转 int，非法值保留原值；
+    - 开关键：转 bool；
+    - 其余按字符串；空字符串保留原值（防误清空）。
+    """
+
+    def run(self, context, argv) -> bool:
+        try:
+            params = json.loads(getattr(argv, "custom_action_param", "") or "{}")
+        except Exception:
+            params = {}
+        if not isinstance(params, dict):
+            params = {}
+        file_key = str(params.get("file", "daily"))
+        key = str(params.get("key", ""))
+        path = _SETTINGS_FILE_MAP.get(file_key)
+        if path is None or not key:
+            _log(f"设置写入：参数不完整 {params}")
+            return False
+        value = params.get("value")
+        if key in _SETTINGS_CSV_KEYS:
+            items = [x.strip() for x in re.split(r"[,，]", str(value or "")) if x.strip()]
+            if key == "order":
+                items = [x for x in items if x in DAILY_STEPS]
+            else:
+                items = [g for g in _GRADE_ORDER if g in items]
+            value = items
+        elif key in _SETTINGS_BOOL_KEYS:
+            if isinstance(value, str):
+                value = value.strip().lower() in ("1", "true", "yes", "y", "on", "是")
+            else:
+                value = bool(value)
+        elif key in _SETTINGS_INT_KEYS:
+            try:
+                value = int(value)
+            except Exception:
+                _log(f"设置写入：{key} 数值非法 {params.get('value')!r}，保留原值")
+                return True
+        else:
+            value = "" if value is None else str(value)
+            if not value.strip():
+                _log(f"设置写入：{key} 为空，保留原值")
+                return True
+        data = {}
+        try:
+            if os.path.exists(path):
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+        except Exception:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data[key] = value
+        if file_key == "park":
+            data["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            _log(f"设置写入失败：{e}")
+            return False
+        _log(f"设置写入：{file_key}.{key} = {value!r}")
+        return True
+
+
 @AgentServer.custom_action("日常调度循环")
 class DailyScheduler(CustomAction):
     """按网页配置的顺序依次执行各日常子流程。
