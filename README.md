@@ -42,7 +42,7 @@
 
 ## 📦 下载使用
 
-1. 前往 [Releases](https://github.com/1480292032-hash/MAADL/releases) 页面，下载 `MAADL-win-x86_64` 压缩包
+1. 前往 [Releases](https://github.com/TokiRuri/MAADL/releases) 页面，下载 `MAADL-win-x86_64` 压缩包
 2. 解压到任意**不含中文和空格**的目录（建议）
 3. 双击运行 `MFAAvalonia.exe`
 4. 控制器选择 **安卓模拟器 / 设备**：
@@ -73,7 +73,7 @@ adb shell pm list packages -3
 ```bash
 # 1. 安装 Python 3.9+ 与 VSCode 插件「Maa Pipeline Support」（nekosu.maa-support）
 # 2. 克隆项目（含子模块）
-git clone --recurse-submodules https://github.com/1480292032-hash/MAADL.git
+git clone --recurse-submodules https://github.com/TokiRuri/MAADL.git
 # 3. 配置本地 OCR 模型（从子模块复制，不上传）
 python tools/configure.py
 # 4. 安装调试工具
@@ -126,7 +126,7 @@ MAADL/
 确认模拟器 ADB 调试已开启、端口正确；雷电模拟器建议在设置中开启「ADB 调试」。分辨率必须是 1280x720。
 
 **识别不到界面 / 任务中途停止？**
-当前版本基于 OCR 文本识别，游戏界面文案更新可能导致识别失效。请携带 `debug/maafw.log` 和失败截图提 [Issue](https://github.com/1480292032-hash/MAADL/issues)。
+当前版本基于 OCR 文本识别，游戏界面文案更新可能导致识别失效。请携带 `debug/maafw.log` 和失败截图提 [Issue](https://github.com/TokiRuri/MAADL/issues)。
 
 **推图中途点了奇怪的东西？**
 OCR 识别的误伤。欢迎反馈具体界面截图，我们会用模板图替换，提高准确率。
@@ -145,7 +145,7 @@ OCR 识别的误伤。欢迎反馈具体界面截图，我们会用模板图替�
 
 感谢以下开发者作出的贡献：
 
-[![Contributors](https://contrib.rocks/image?repo=1480292032-hash/MAADL&max=1000)](https://github.com/1480292032-hash/MAADL/graphs/contributors)
+[![Contributors](https://contrib.rocks/image?repo=TokiRuri/MAADL&max=1000)](https://github.com/TokiRuri/MAADL/graphs/contributors)
 
 ## License
 

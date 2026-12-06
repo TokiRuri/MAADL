@@ -8,8 +8,8 @@
     "contact": "GitHub Issues | 游戏怀旧版官群 611900916",
     "license": "MIT",
     "welcome": "欢迎使用 MAADL！\n\n使用前请确认：\n1. 模拟器分辨率已设置为 **1280x720（16:9）**\n2. 模拟器 ADB 调试已开启\n3. 游戏已登录并可进入主界面",
-    // 建仓后把 1480292032-hash 替换成实际用户名，用于版本更新检查
-    "github": "https://github.com/1480292032-hash/MAADL",
+    // 项目仓库地址（用于版本更新检查）
+    "github": "https://github.com/TokiRuri/MAADL",
     "controller": [
         {
             "name": "Adb",
