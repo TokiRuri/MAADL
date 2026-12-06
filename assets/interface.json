@@ -3,7 +3,7 @@
     // 文档：https://maafw.xyz/docs/3.3-ProjectInterfaceV2
     "interface_version": 2,
     "name": "MAADL",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "description": "《约战：精灵再临》怀旧版 日常与推图助手，基于 MaaFramework 图像识别框架。",
     "contact": "GitHub Issues | 游戏怀旧版官群 611900916",
     "license": "MIT",
