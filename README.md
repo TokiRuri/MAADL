@@ -143,6 +143,8 @@ MAADL/
 **识别不到界面 / 任务中途停止？**
 当前版本基于 OCR 文本识别，游戏界面文案更新可能导致识别失效。请携带 `debug/maafw.log` 和失败截图提 [Issue](https://github.com/TokiRuri/MAADL/issues)。
 
+**更新资源/模板后，任务行为还是旧的？**
+MFA 在**启动时**加载资源与 pipeline；替换 `resource/`、模板或 `interface.json` 后，需要完全关闭并重新打开 MFAAvalonia，否则跑的还是内存里的旧流程。
 **MFA 提示「Agent 启动失败：Failed to LinkStart agentClient!」或 Protocol version mismatch？**
 Agent 依赖本机可用的 `python` 命令。常见原因：① Windows 的 Microsoft Store「应用执行别名」抢占 `python`（`python --version` 显示 "Python was not found"）→ 设置 → 应用 → 高级应用设置 → 应用执行别名，关闭 `python.exe` / `python3.exe`，或重装 Python 时勾选 Add to PATH；② `maafw` 版本与发布包内置的 MaaFramework 不一致（v0.4.x 发布包为 6.0.0，`pip install maafw==6.0.0`），不一致会报 `Protocol version mismatch`。
 
