@@ -153,7 +153,10 @@
     "日常_签到返回": {
         "max_hit": 2,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -279,7 +282,10 @@
     "日常_补给站返回": {
         "max_hit": 2,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -341,7 +347,10 @@
     "日常_邮件返回": {
         "max_hit": 2,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -422,7 +431,10 @@
     "日常_联络返回": {
         "max_hit": 2,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -491,27 +503,27 @@
         "next": []
     },
 
-    // 社团界面 → 「空投补给」飞船入口，红点已涂绿
+    // 社团界面 → 「空投补给」：可点区域是飞船本体（2026-12-07 实测，点标签无效）
     "日常_社团空投补给": {
         "max_hit": 1,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_airdrop.png",
-        "green_mask": true,
+        "template": "daily/btn_daily_airdrop_ship.png",
         "roi": [
-            0,
-            0,
-            1280,
-            720
+            700,
+            80,
+            360,
+            160
         ],
-        "threshold": 0.7,
+        "threshold": 0.8,
         "action": "Click",
         "post_delay": 3000,
         "next": []
     },
 
-    // 「申请补给」粉色按钮：每日免费 2 次（max_hit 2），点完第 3 次前会弹钻石确认
+    // 「申请补给」粉色按钮（2026-12-07 重裁，旧模板已失效）：只领当天免费那一次，
+    // 之后按钮变成 20000 金币，付费检测会先拦住；领完会弹「获得物品」，需先关弹窗。
     "日常_社团申请补给": {
-        "max_hit": 2,
+        "max_hit": 1,
         "recognition": "TemplateMatch",
         "template": "daily/btn_daily_airdrop_apply.png",
         "roi": [
@@ -520,10 +532,90 @@
             1280,
             720
         ],
-        "threshold": 0.7,
+        "threshold": 0.8,
         "action": "Click",
         "post_delay": 3000,
-        "next": []
+        "next": [
+            "日常_社团领取关闭"
+        ]
+    },
+
+    // 领取后的「获得物品」弹窗：点屏幕中央关闭（弹窗盖住时点任意处可关）
+    "日常_社团领取关闭": {
+        "recognition": "DirectHit",
+        "action": "Click",
+        "target": [
+            640,
+            400
+        ],
+        "post_delay": 2000,
+        "next": [
+            "日常_社团回社团页"
+        ]
+    },
+
+    // 补给页 → 社团页 → 主界面：两次连续返回，避免中间页 20s 确认超时
+    "日常_社团回社团页": {
+        "max_hit": 1,
+        "recognition": "TemplateMatch",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
+        "roi": [
+            0,
+            0,
+            120,
+            100
+        ],
+        "threshold": 0.7,
+        "action": "Click",
+        "post_delay": 2500,
+        "next": [
+            "日常_社团回主界面"
+        ]
+    },
+    "日常_社团回主界面": {
+        "max_hit": 1,
+        "recognition": "TemplateMatch",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
+        "roi": [
+            0,
+            0,
+            120,
+            100
+        ],
+        "threshold": 0.7,
+        "action": "Click",
+        "post_delay": 2000,
+        "next": [
+            "日常_主界面确认"
+        ]
+    },
+
+    // 付费补给检测（金币价格面板，本次免费时只有 0.37 不命中）：只领免费，不花金币
+    "日常_社团付费检测": {
+        "max_hit": 1,
+        "recognition": "TemplateMatch",
+        "template": "daily/btn_daily_airdrop_paid.png",
+        "roi": [
+            0,
+            620,
+            220,
+            100
+        ],
+        "threshold": 0.7,
+        "action": "DoNothing",
+        "post_delay": 500,
+        "next": [
+            "日常_社团回社团页"
+        ],
+        "focus": {
+            "Node.Recognition.Succeeded": "免费补给已领，跳过付费补给"
+        }
     },
 
     // 钻石花费确认框（30 钻石图标弹窗）：识别到 → 不领取，直接转去点返回
@@ -553,7 +645,10 @@
     "日常_社团返回": {
         "max_hit": 2,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -639,7 +734,10 @@
     "日常_研发中心返回": {
         "max_hit": 2,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -725,7 +823,10 @@
     "日常_入侵返回": {
         "max_hit": 3,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -895,7 +996,10 @@
     "日常_追猎返回": {
         "max_hit": 3,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -1290,7 +1394,10 @@
     "日常_魔女日程返回": {
         "max_hit": 3,
         "recognition": "TemplateMatch",
-        "template": "daily/btn_daily_back.png",
+        "template": [
+            "daily/btn_daily_back.png",
+            "daily/btn_battle_back.png"
+        ],
         "roi": [
             0,
             0,
@@ -1886,9 +1993,10 @@
             "[JumpBack]通用_网络重连",
             "[JumpBack]日常_领取成功确认",
             "[JumpBack]日常_社团钻石确认",
-            "[JumpBack]日常_社团返回",
+            "[JumpBack]日常_社团付费检测",
             "[JumpBack]日常_社团申请补给",
             "[JumpBack]日常_社团空投补给",
+            "[JumpBack]日常_社团返回",
             "[JumpBack]日常_社团入口"
         ],
         "timeout": 30000

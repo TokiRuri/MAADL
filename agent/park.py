@@ -1154,9 +1154,13 @@ class DailyStep(CustomAction):
         if ctrl is None:
             _log("日常步骤：controller 不可用")
             return False
-        if not _ensure_main_screen(context, ctrl):
-            _log(f"日常步骤：无法回到主界面，{entry} 未执行")
-            return False
+        # 先轻量回主界面（点主页/返回位，不拉起游戏）；失败再走完整恢复（含闪退重启）。
+        # 子页面（社团/补给页等）用完整 _ensure_main_screen 会在第一步就执行「游戏启动」，
+        # 可能把 Cocos 客户端重启回登录页（2026-12-07 实测）。
+        if not _confirm_main_or_return(context, ctrl):
+            if not _ensure_main_screen(context, ctrl):
+                _log(f"日常步骤：无法回到主界面，{entry} 未执行")
+                return False
         _log(f"日常步骤：执行 {entry}")
         try:
             ok = context.run_task(entry)
